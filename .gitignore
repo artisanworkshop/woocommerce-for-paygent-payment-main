@@ -42,3 +42,6 @@ tests/E2E/.auth/
 e2e.config.md
 # Claude Code session exports (dated conversation logs)
 /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.txt
+
+# Confidential Paygent documents (do not publish)
+/2026docs/
