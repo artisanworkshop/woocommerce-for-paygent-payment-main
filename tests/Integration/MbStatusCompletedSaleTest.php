@@ -315,4 +315,20 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
 		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
 	}
+
+	public function test_completed_captures_paid_renewal_with_digits_in_prefix(): void {
+		// Versions before 3.0.0 saved the order prefix without removing digits.
+		$this->gateway->prefix_order = 'shop2';
+		$this->make_renewal_order( 'shop2' . $this->order->get_id() );
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+	}
+
+	public function test_completed_sends_nothing_for_inherited_trading_id_with_digits_in_prefix(): void {
+		$this->gateway->prefix_order = 'shop2';
+		$this->make_renewal_order( 'shop2' . ( $this->order->get_id() - 1 ) );
+		$this->assert_completion_left_order_alone();
+	}
 }

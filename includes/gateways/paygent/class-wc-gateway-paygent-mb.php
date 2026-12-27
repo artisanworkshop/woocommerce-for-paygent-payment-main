@@ -1029,8 +1029,9 @@ window.onload = send_form_submit;
 					$send_sales_data['running_target_ym'] = date_i18n( 'Ym' );
 				}
 			} elseif ( $this->is_renewal_without_own_payment( $order ) ) {
-				// Paygent bills and captures the renewal month on its own schedule,
-				// so there is no payment behind this order to capture.
+				// Paygent bills and captures the renewal month on its own schedule
+				// (d Payment stores that did not register a capture date do it with
+				// 121 or on the Paygent site), so 101 never applies to this order.
 				return;
 			} else {
 				$telegram_kind   = '101';
@@ -1056,8 +1057,9 @@ window.onload = send_form_submit;
 	 * add-on class is only registered while the credit card gateway is enabled.
 	 * Such an order needs its capture. It has a transaction ID or, when the
 	 * customer never came back to the thank you page, a _paygent_order_id made
-	 * from its own order number. au applications do not store that meta, but
-	 * they are captured on approval (sales_flg = 1) and accept no 101 anyway.
+	 * from its own order number. An au application sent after the customer's
+	 * au ID check does not store that meta, but it is captured on approval
+	 * (sales_flg = 1) and accepts no 101 anyway.
 	 *
 	 * @param WC_Order $order Order object.
 	 * @return bool
@@ -1069,10 +1071,13 @@ window.onload = send_form_submit;
 		if ( $order->get_transaction_id() ) {
 			return false;
 		}
-		// The order prefix is letters only, so the digits are the order number
-		// (the webhook endpoint resolves orders the same way).
-		$applied_order_id = preg_replace( '/[^0-9]/', '', (string) $order->get_meta( '_paygent_order_id' ) );
-		return (string) $order->get_id() !== $applied_order_id;
+		$trading_id = (string) $order->get_meta( '_paygent_order_id' );
+		// Prefixes saved before 3.0.0 may contain digits, so compare the whole
+		// value first. The digits alone cover a prefix changed since then.
+		if ( $this->prefix_order . $order->get_id() === $trading_id ) {
+			return false;
+		}
+		return preg_replace( '/[^0-9]/', '', $trading_id ) !== (string) $order->get_id();
 	}
 
 	/**
