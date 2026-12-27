@@ -5,7 +5,7 @@
 - 開始: 2026-12-27
 - PR: #60 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60
 - 現在のステップ: 6（CI 待ち → G2 の依頼。T は直近の push の出力）
-- Copilot: 依頼 0 回 / 未収束（PR 作成時の自動レビューで 2 件。修正済み）
+- Copilot: 依頼 0 回 / 未収束（push のたびに自動レビューが付く。計 4 件: 修正 3・誤検知 1）
 - Codex: 依頼 0 回（push では動かないので --request-codex を付ける）
 
 ## ログ
@@ -19,6 +19,8 @@
 | 2026-12-27 19:56 | 4 | push（45e4e94）、PR #60 を作成 |
 | 2026-12-27 20:07 | 7 | G1: Copilot の自動レビュー 2 件を修正（8f0fb3b）。integration のメモリ上限を 256M に（ac5f550）。CI は E2E ジョブだけ失敗（Ubuntu 26.04 に Playwright 1.59.1 が未対応） |
 | 2026-12-27 20:12 | 5 | CI の E2E ジョブの直し方をユーザーに確認し、Playwright の更新（1.59.1 → 1.64.1）に決定 |
+| 2026-12-27 20:13 | 7 | Copilot の自動レビュー（ac5f550）1 件は誤検知。理由を返信した |
+| 2026-12-27 21:52 | 7 | Copilot の自動レビュー（6e47a6e）1 件を修正（4d9ad7d）。E2E の WP-CLI のメモリ不足は、ユーザーの判断で `.wp-env.json` の `WP_MEMORY_LIMIT` を 256M にして対応 |
 
 ## 計画からの差分
 - `MbThankyouPaymentIdMetaTest` の 1 行を直した。WooCommerce 11.4 で `payment_id` より前にメタが増え、`$meta_rows[0]` の決め打ちが外れて、手つかずの trunk でも落ちるため
@@ -26,3 +28,4 @@
 - 新しい注文メタ `_paygent_applied_order_id` を足した（G1-1・G1-2）。計画の「`_paygent_order_id` がその更新注文自身の番号を指す」を、推測ではなく記録で判定するため
 - `phpunit-integration.xml.dist` に `memory_limit` を足した
 - `@playwright/test` を 1.64.1 に上げた（開発用の依存だけ。ユーザーの判断）
+- `.wp-env.json` に `WP_MEMORY_LIMIT` を足した（ユーザーの判断）

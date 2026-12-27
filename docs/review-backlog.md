@@ -13,3 +13,4 @@
 | 2026-12-27 | R1-L1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:783 | 更新注文が定期購入の `trading_id` を引き継ぎ、100 の取引 ID が継続課金と重複する（CC を後から無効にした店） | #57 に補足 |
 | 2026-12-27 | R1-L2 | Low | tests/Integration/MbStatusCompletedSaleTest.php | 親注文の完了で 121 を送ることの自動テストが無い（Subscriptions の実環境では確認済み） | 未起票 |
 | 2026-12-27 | R2-L1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1078 | 数字入りの旧接頭辞で 100 を申し込んだ更新注文は、完了ページへ戻らず、その間に設定が保存されると「自分の決済なし」と判定される | PR #60 の 8f0fb3b で修正（G1-2） |
+| 2026-12-27 | G1-3 | 誤検知 | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:481 | Copilot: `add_meta_data( …, true )` は引き継いだ値を置き換えないという指摘。`WC_Data::add_meta_data()` は unique のとき既存の値を消してから足すので誤り（WC 8.0.0 / 11.4.1 で確認） | 対応不要 |
