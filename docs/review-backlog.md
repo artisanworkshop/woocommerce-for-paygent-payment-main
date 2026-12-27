@@ -12,4 +12,4 @@
 | 2026-12-27 | R1-X2 | Low | includes/gateways/paygent/class-wc-gateway-paygent-addon-mb.php | 自動売上を申請していない d払いの加盟店向けに、更新月の 121 を送る機能が無い（以前から無い） | 未起票 |
 | 2026-12-27 | R1-L1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:783 | 更新注文が定期購入の `trading_id` を引き継ぎ、100 の取引 ID が継続課金と重複する（CC を後から無効にした店） | #57 に補足 |
 | 2026-12-27 | R1-L2 | Low | tests/Integration/MbStatusCompletedSaleTest.php | 親注文の完了で 121 を送ることの自動テストが無い（Subscriptions の実環境では確認済み） | 未起票 |
-| 2026-12-27 | R2-L1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1078 | 数字入りの旧接頭辞で 100 を申し込んだ更新注文は、完了ページへ戻らず、その間に設定が保存されると「自分の決済なし」と判定される | 未起票 |
+| 2026-12-27 | R2-L1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1078 | 数字入りの旧接頭辞で 100 を申し込んだ更新注文は、完了ページへ戻らず、その間に設定が保存されると「自分の決済なし」と判定される | PR #60 の 8f0fb3b で修正（G1-2） |

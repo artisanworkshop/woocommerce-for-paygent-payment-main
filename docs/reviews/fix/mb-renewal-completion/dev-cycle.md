@@ -3,9 +3,9 @@
 - 記録: docs/reviews/fix/mb-renewal-completion/
 - タスク: Issue #51（MB の更新注文を完了にすると都度課金の売上処理 094 → 101 に入る）/ auto-commit
 - 開始: 2026-12-27
-- PR: 未作成
-- 現在のステップ: 4（push・PR 作成）
-- Copilot: 依頼 0 回
+- PR: #60 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60
+- 現在のステップ: 5（CI の E2E ジョブの直し方をユーザーに確認中）
+- Copilot: 依頼 0 回 / 未収束（PR 作成時の自動レビューで 2 件。修正済み）
 - Codex: 依頼 0 回（push では動かないので --request-codex を付ける）
 
 ## ログ
@@ -16,7 +16,11 @@
 | 2026-12-27 19:34 | 2 | Subscriptions 9.5.1 / WooCommerce 11.4.1 / WordPress 7.2 の使い捨て環境（通信は差し替え）で、自動更新は送信なし、顧客が 100 で支払った更新注文は 094 → 101 を確認 |
 | 2026-12-27 19:55 | 3 | review-loop: R1 で Medium 1 件（0110120 で修正）、R2 で APPROVE。backlog 5 件 |
 | 2026-12-27 19:55 | 3 | 差分外の問題を起票: #55（更新注文の返金）・#56（手動支払い）・#57（CC 無効時のクラス）・#58（スキルの記述）・#59（CC の更新注文） |
+| 2026-12-27 19:56 | 4 | push（45e4e94）、PR #60 を作成 |
+| 2026-12-27 20:07 | 7 | G1: Copilot の自動レビュー 2 件を修正（8f0fb3b）。integration のメモリ上限を 256M に（ac5f550）。CI は E2E ジョブだけ失敗（Ubuntu 26.04 に Playwright 1.59.1 が未対応） |
 
 ## 計画からの差分
 - `MbThankyouPaymentIdMetaTest` の 1 行を直した。WooCommerce 11.4 で `payment_id` より前にメタが増え、`$meta_rows[0]` の決め打ちが外れて、手つかずの trunk でも落ちるため
 - 見た目の確認: 対象外（画面の表示は変わらない）
+- 新しい注文メタ `_paygent_applied_order_id` を足した（G1-1・G1-2）。計画の「`_paygent_order_id` がその更新注文自身の番号を指す」を、推測ではなく記録で判定するため
+- `phpunit-integration.xml.dist` に `memory_limit` を足した
