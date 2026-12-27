@@ -4,8 +4,8 @@
 - タスク: Issue #51（MB の更新注文を完了にすると都度課金の売上処理 094 → 101 に入る）/ auto-commit
 - 開始: 2026-12-27
 - PR: #60 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60
-- 現在のステップ: 6（CI 待ち → G5 の依頼。Copilot のみ・最後の 3 回目。T は直近の push の出力）
-- Copilot: 依頼 2 回 / 未収束（G4 で 1 件、誤検知として保留）
+- 現在のステップ: 完了（最終報告: final-report.md）
+- Copilot: 依頼 3 回 / 収束（G5 で新規指摘なし）
 - Codex: 依頼 2 回 / 収束（G3 で新規指摘なし）
 
 ## ログ
@@ -24,6 +24,8 @@
 | 2026-12-27 22:12 | 7 | G2: CI は E2E を含めて成功。Copilot は新規 0 件で収束、Codex の 1 件を修正（3a66e79） |
 | 2026-12-27 22:26 | 7 | G3: CI 成功。Codex は収束。Copilot の自動レビュー 1 件は Low として保留（コードの変更なし） |
 | 2026-12-27 22:41 | 7 | G4: CI 成功。Copilot の 1 件は誤検知として保留（コードの変更なし） |
+| 2026-12-27 22:56 | 7 | G5: CI 成功。Copilot は新規 0 件で収束 |
+| 2026-12-27 22:56 | 8 | 最終報告を作成 |
 
 ## 計画からの差分
 - `MbThankyouPaymentIdMetaTest` の 1 行を直した。WooCommerce 11.4 で `payment_id` より前にメタが増え、`$meta_rows[0]` の決め打ちが外れて、手つかずの trunk でも落ちるため
