@@ -1028,6 +1028,10 @@ window.onload = send_form_submit;
 					$send_sales_data['running_id']        = $order->get_meta( 'running_id', true );
 					$send_sales_data['running_target_ym'] = date_i18n( 'Ym' );
 				}
+			} elseif ( $this->is_renewal_without_own_payment( $order ) ) {
+				// Paygent bills and captures the renewal month on its own schedule,
+				// so there is no payment behind this order to capture.
+				return;
 			} else {
 				$telegram_kind   = '101';
 				$send_sales_data = array();
@@ -1036,6 +1040,39 @@ window.onload = send_form_submit;
 				$this->paygent_request->order_paygent_status_completed( $order_id, $telegram_kind, $this, $send_sales_data );
 			}
 		}
+	}
+
+	/**
+	 * Whether the order is a subscription renewal that was not paid by a
+	 * one-time carrier payment of its own.
+	 *
+	 * An automatic renewal is billed by Paygent under the running contract, so
+	 * the order has no payment_id, and its _paygent_order_id is either missing
+	 * or a copy of an earlier order's value: Subscriptions copies order meta to
+	 * the renewal, but never the transaction ID. A capture sent for it would
+	 * look up a payment that does not exist or, worse, capture the earlier one.
+	 *
+	 * A renewal can still be paid by a one-time application (100), because the
+	 * add-on class is only registered while the credit card gateway is enabled.
+	 * Such an order needs its capture. It has a transaction ID or, when the
+	 * customer never came back to the thank you page, a _paygent_order_id made
+	 * from its own order number. au applications do not store that meta, but
+	 * they are captured on approval (sales_flg = 1) and accept no 101 anyway.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return bool
+	 */
+	private function is_renewal_without_own_payment( $order ) {
+		if ( ! function_exists( 'wcs_order_contains_renewal' ) || ! wcs_order_contains_renewal( $order ) ) {
+			return false;
+		}
+		if ( $order->get_transaction_id() ) {
+			return false;
+		}
+		// The order prefix is letters only, so the digits are the order number
+		// (the webhook endpoint resolves orders the same way).
+		$applied_order_id = preg_replace( '/[^0-9]/', '', (string) $order->get_meta( '_paygent_order_id' ) );
+		return (string) $order->get_id() !== $applied_order_id;
 	}
 
 	/**
