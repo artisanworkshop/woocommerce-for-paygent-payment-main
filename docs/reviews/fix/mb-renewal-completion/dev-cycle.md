@@ -4,9 +4,9 @@
 - タスク: Issue #51（MB の更新注文を完了にすると都度課金の売上処理 094 → 101 に入る）/ auto-commit
 - 開始: 2026-12-27
 - PR: #60 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60
-- 現在のステップ: 6（CI 待ち → G2 の依頼。T は直近の push の出力）
-- Copilot: 依頼 0 回 / 未収束（push のたびに自動レビューが付く。計 4 件: 修正 3・誤検知 1）
-- Codex: 依頼 0 回（push では動かないので --request-codex を付ける）
+- 現在のステップ: 6（CI 待ち → G3 の依頼。Codex のみ。T は直近の push の出力）
+- Copilot: 依頼 1 回 / 収束（G2 で新規指摘なし。push のたびに自動レビューも付く）
+- Codex: 依頼 1 回 / 未収束（G2 で 1 件。push では動かないので --request-codex を付ける）
 
 ## ログ
 | 日時(JST) | ステップ | 内容 |
@@ -21,6 +21,7 @@
 | 2026-12-27 20:12 | 5 | CI の E2E ジョブの直し方をユーザーに確認し、Playwright の更新（1.59.1 → 1.64.1）に決定 |
 | 2026-12-27 20:13 | 7 | Copilot の自動レビュー（ac5f550）1 件は誤検知。理由を返信した |
 | 2026-12-27 21:52 | 7 | Copilot の自動レビュー（6e47a6e）1 件を修正（4d9ad7d）。E2E の WP-CLI のメモリ不足は、ユーザーの判断で `.wp-env.json` の `WP_MEMORY_LIMIT` を 256M にして対応 |
+| 2026-12-27 22:12 | 7 | G2: CI は E2E を含めて成功。Copilot は新規 0 件で収束、Codex の 1 件を修正（3a66e79） |
 
 ## 計画からの差分
 - `MbThankyouPaymentIdMetaTest` の 1 行を直した。WooCommerce 11.4 で `payment_id` より前にメタが増え、`$meta_rows[0]` の決め打ちが外れて、手つかずの trunk でも落ちるため
