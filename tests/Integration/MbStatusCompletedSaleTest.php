@@ -25,11 +25,16 @@ class MbStatusCompletedSaleTest extends TestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		require_once __DIR__ . '/subscriptions-stubs.php';
+
 		if ( ! class_exists( '\WC_Gateway_Paygent_MB' ) ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-mb.php';
 		}
 
 		$this->gateway = new \WC_Gateway_Paygent_MB();
+
+		// Pinned so the fixtures below do not depend on the stored option.
+		$this->gateway->prefix_order = 'wcpg';
 
 		$this->fake_request = new class() extends \WC_Gateway_Paygent_Request {
 			public $sent      = array();
@@ -250,5 +255,201 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
 
 		$this->assertCount( 0, $this->fake_request->sent, 'No sale telegram for orders paid by another gateway.' );
+	}
+
+	/**
+	 * Turn the fixture into an automatic renewal: Subscriptions never copies the
+	 * transaction ID, and copies _paygent_order_id only when the subscription has it.
+	 *
+	 * @param string $paygent_order_id Inherited _paygent_order_id, or '' for none.
+	 */
+	private function make_renewal_order( string $paygent_order_id ): void {
+		$this->order->update_meta_data( '_subscription_renewal', '999999' );
+		$this->order->set_transaction_id( '' );
+		$this->order->delete_meta_data( '_paygent_order_id' );
+		if ( '' !== $paygent_order_id ) {
+			$this->order->update_meta_data( '_paygent_order_id', $paygent_order_id );
+		}
+		$this->order->save();
+	}
+
+	private function assert_completion_left_order_alone(): void {
+		$notes_before = count( wc_get_order_notes( array( 'order_id' => $this->order->get_id() ) ) );
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array(), array_column( $this->fake_request->sent, 'kind' ), 'Paygent captures the renewal month itself, so nothing may be sent.' );
+		$this->assertCount( $notes_before, wc_get_order_notes( array( 'order_id' => $this->order->get_id() ) ), 'No order note may be added.' );
+		$this->assertTrue( wc_get_order( $this->order->get_id() )->has_status( 'pending' ), 'The order status must not change.' );
+	}
+
+	public function test_completed_sends_nothing_for_automatic_renewal(): void {
+		$this->make_renewal_order( '' );
+		$this->assert_completion_left_order_alone();
+	}
+
+	public function test_completed_sends_nothing_for_renewal_with_inherited_trading_id(): void {
+		// The inherited value belongs to an earlier order. Sending 094 / 101
+		// with it would capture that order's payment.
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->assert_completion_left_order_alone();
+	}
+
+	public function test_completed_captures_renewal_paid_by_one_time_application(): void {
+		// Without the add-on class (credit card gateway disabled) a customer
+		// pays a renewal with telegram 100, which needs its own capture.
+		$this->make_renewal_order( 'wcpg' . $this->order->get_id() );
+		$this->order->set_transaction_id( '48325757' );
+		$this->order->save();
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( '48325757', $this->fake_request->sent[1]['data']['payment_id'] );
+	}
+
+	public function test_completed_captures_paid_renewal_without_transaction_id(): void {
+		// The transaction ID is stored on the thank you page. A customer who
+		// never comes back leaves only the trading_id made from this order.
+		$this->make_renewal_order( 'wcpg' . $this->order->get_id() );
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	/**
+	 * Pay the fixture with a SoftBank one-time application (100). The customer
+	 * never comes back, so no transaction ID is stored.
+	 */
+	private function apply_by_one_time_payment(): void {
+		$this->fake_request->responses['100'] = array(
+			'result'       => '0',
+			'result_array' => array( array( 'redirect_url' => 'https://example.com/carrier' ) ),
+		);
+		$_POST['career_type'] = '06';
+		$result               = $this->gateway->process_payment( $this->order->get_id() );
+		unset( $_POST['career_type'] );
+
+		$this->assertSame( 'success', $result['result'], 'Precondition: the application is accepted.' );
+		$this->assertSame( array( '100' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->fake_request->sent = array();
+		$this->order              = wc_get_order( $this->order->get_id() );
+		$this->assertSame( '', $this->order->get_transaction_id() );
+	}
+
+	public function test_application_replaces_inherited_owner_and_is_captured(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->apply_by_one_time_payment();
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_docomo_application_records_its_order(): void {
+		// docomo applies on the way back from the ID check, not in process_payment().
+		$own_trading_id = 'wcpg' . $this->order->get_id();
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->fake_request->responses['100'] = array(
+			'result'       => '0',
+			'result_array' => array(
+				array(
+					'trading_id'    => $own_trading_id,
+					'redirect_html' => '<form name="form"></form>',
+				),
+			),
+		);
+		$_GET['open_id']       = 'open-id';
+		$_GET['telegram_kind'] = '100';
+		ob_start();
+		$this->gateway->mb_check_open_id( $this->order->get_id() );
+		ob_end_clean();
+		unset( $_GET['open_id'], $_GET['telegram_kind'] );
+		$this->assertSame( array( '100' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->fake_request->sent = array();
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_completed_captures_paid_renewal_after_prefix_change(): void {
+		// Saving the settings strips the digits an older version left in the
+		// prefix, so the trading ID of a paid renewal no longer matches it.
+		$this->gateway->prefix_order = 'shop2';
+		$this->make_renewal_order( '' );
+		$this->apply_by_one_time_payment();
+		$this->gateway->prefix_order = 'shop';
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'shop2' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_completed_sends_nothing_when_inherited_trading_id_looks_like_own(): void {
+		// Prefix "shop2" + order 20 reads the same as prefix "shop" + order 220.
+		$this->gateway->prefix_order = 'shop';
+		$this->make_renewal_order( 'shop' . $this->order->get_id() );
+		$this->order->update_meta_data( '_paygent_applied_order_id', '20' );
+		$this->order->save();
+		$this->assert_completion_left_order_alone();
+	}
+
+	public function test_completed_captures_older_paid_renewal_after_prefix_change(): void {
+		// Orders without _paygent_applied_order_id. Versions before 3.0.0 saved
+		// the prefix with digits, and saving the settings now strips them.
+		$this->gateway->prefix_order = 'shop';
+		$own_trading_id              = 'shop2' . $this->order->get_id();
+		$this->make_renewal_order( $own_trading_id );
+		$subscription = $this->attach_subscription( 'shop2' . ( $this->order->get_id() - 1 ) );
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+		$this->delete_test_order( $subscription );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_completed_sends_nothing_when_older_inherited_id_equals_subscription(): void {
+		// "shop2" + order 20 is the same text as "shop" + order 220. Only the
+		// subscription shows where it came from.
+		$this->gateway->prefix_order = 'shop';
+		$this->make_renewal_order( 'shop' . $this->order->get_id() );
+		$subscription = $this->attach_subscription( 'shop' . $this->order->get_id() );
+
+		$this->assert_completion_left_order_alone();
+		$this->delete_test_order( $subscription );
+	}
+
+	public function test_completed_sends_nothing_when_older_inherited_id_left_the_subscription(): void {
+		// Changing the payment method gives the subscription a new trading ID.
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$subscription = $this->attach_subscription( 'wcpg999999' );
+
+		$this->assert_completion_left_order_alone();
+		$this->delete_test_order( $subscription );
+	}
+
+	/**
+	 * Link the fixture to a stand-in for the subscription it renews.
+	 *
+	 * @param string $paygent_order_id The _paygent_order_id of the subscription.
+	 */
+	private function attach_subscription( string $paygent_order_id ): \WC_Order {
+		$subscription = wc_create_order();
+		$subscription->update_meta_data( '_paygent_order_id', $paygent_order_id );
+		$subscription->save();
+		$this->order->update_meta_data( '_subscription_renewal', $subscription->get_id() );
+		$this->order->save();
+		return $subscription;
 	}
 }

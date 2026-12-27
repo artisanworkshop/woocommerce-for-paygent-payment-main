@@ -844,15 +844,18 @@ class WC_Gateway_Paygent_MCCC extends WC_Payment_Gateway {
 	 * @param int $order_id Order ID.
 	 */
 	public function order_paygent_mccc_status_completed( $order_id ) {
-		$order                        = wc_get_order( $order_id );
+		$order = wc_get_order( $order_id );
+		// Every gateway listens to order completion, so an inquiry sent before
+		// this check would run for orders paid by other methods and leave a
+		// failure note on them.
+		if ( $order->get_payment_method() !== $this->id ) {
+			return;
+		}
 		$check_paygent_payment_status = $this->paygent_request->paygent_get_payment_status( $order, $this );
 		if ( ! $check_paygent_payment_status ) {
 			return;
 		}
 		if ( '20' !== $check_paygent_payment_status['payment_status'] ) {
-			return;
-		}
-		if ( $order->get_payment_method() !== $this->id ) {
 			return;
 		}
 		$telegram_kind  = '182';

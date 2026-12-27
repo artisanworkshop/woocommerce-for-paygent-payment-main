@@ -49,7 +49,8 @@ class MbThankyouPaymentIdMetaTest extends TestCase {
 		$meta_rows = $reloaded->get_meta( 'payment_id', false );
 
 		$this->assertCount( 1, $meta_rows, 'payment_id meta must not be duplicated by repeated thankyou views.' );
-		$this->assertSame( '48325797', $meta_rows[0]->value );
+		// get_meta() keeps the position of the row among all order meta as its key.
+		$this->assertSame( '48325797', reset( $meta_rows )->value );
 		$this->assertSame( '48325797', $reloaded->get_transaction_id() );
 		$this->assertTrue( $reloaded->has_status( 'processing' ) );
 	}
