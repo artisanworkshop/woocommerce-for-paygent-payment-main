@@ -33,6 +33,9 @@ class MbStatusCompletedSaleTest extends TestCase {
 
 		$this->gateway = new \WC_Gateway_Paygent_MB();
 
+		// Pinned so the fixtures below do not depend on the stored option.
+		$this->gateway->prefix_order = 'wcpg';
+
 		$this->fake_request = new class() extends \WC_Gateway_Paygent_Request {
 			public $sent      = array();
 			public $responses = array();
@@ -316,7 +319,101 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
 	}
 
-	public function test_completed_captures_paid_renewal_with_digits_in_prefix(): void {
+	/**
+	 * Pay the fixture with a SoftBank one-time application (100). The customer
+	 * never comes back, so no transaction ID is stored.
+	 */
+	private function apply_by_one_time_payment(): void {
+		$this->fake_request->responses['100'] = array(
+			'result'       => '0',
+			'result_array' => array( array( 'redirect_url' => 'https://example.com/carrier' ) ),
+		);
+		$_POST['career_type'] = '06';
+		$result               = $this->gateway->process_payment( $this->order->get_id() );
+		unset( $_POST['career_type'] );
+
+		$this->assertSame( 'success', $result['result'], 'Precondition: the application is accepted.' );
+		$this->assertSame( array( '100' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->fake_request->sent = array();
+		$this->order              = wc_get_order( $this->order->get_id() );
+		$this->assertSame( '', $this->order->get_transaction_id() );
+	}
+
+	public function test_application_replaces_inherited_owner_and_is_captured(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->apply_by_one_time_payment();
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_docomo_application_records_its_order(): void {
+		// docomo applies on the way back from the ID check, not in process_payment().
+		$own_trading_id = 'wcpg' . $this->order->get_id();
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->fake_request->responses['100'] = array(
+			'result'       => '0',
+			'result_array' => array(
+				array(
+					'trading_id'    => $own_trading_id,
+					'redirect_html' => '<form name="form"></form>',
+				),
+			),
+		);
+		$_GET['open_id']       = 'open-id';
+		$_GET['telegram_kind'] = '100';
+		ob_start();
+		$this->gateway->mb_check_open_id( $this->order->get_id() );
+		ob_end_clean();
+		unset( $_GET['open_id'], $_GET['telegram_kind'] );
+		$this->assertSame( array( '100' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->fake_request->sent = array();
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_completed_captures_paid_renewal_after_prefix_change(): void {
+		// Saving the settings strips the digits an older version left in the
+		// prefix, so the trading ID of a paid renewal no longer matches it.
+		$this->gateway->prefix_order = 'shop2';
+		$this->make_renewal_order( '' );
+		$this->apply_by_one_time_payment();
+		$this->gateway->prefix_order = 'shop';
+
+		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+
+		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'shop2' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_completed_sends_nothing_when_inherited_trading_id_looks_like_own(): void {
+		// Prefix "shop2" + order 20 reads the same as prefix "shop" + order 220.
+		$this->gateway->prefix_order = 'shop';
+		$this->make_renewal_order( 'shop' . $this->order->get_id() );
+		$this->order->update_meta_data( '_paygent_applied_order_id', '20' );
+		$this->order->save();
+		$this->assert_completion_left_order_alone();
+	}
+
+	public function test_completed_does_not_take_matching_digits_for_own_payment(): void {
+		// Orders without _paygent_applied_order_id: "shop2" + order 20 has the
+		// digits of order 220.
+		$this->gateway->prefix_order = 'shop2';
+		$id                          = (string) $this->order->get_id();
+		$this->make_renewal_order( 'x' . $id );
+		$this->assert_completion_left_order_alone();
+	}
+
+	public function test_completed_captures_older_paid_renewal_with_digits_in_prefix(): void {
 		// Versions before 3.0.0 saved the order prefix without removing digits.
 		$this->gateway->prefix_order = 'shop2';
 		$this->make_renewal_order( 'shop2' . $this->order->get_id() );
@@ -324,11 +421,5 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
 
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
-	}
-
-	public function test_completed_sends_nothing_for_inherited_trading_id_with_digits_in_prefix(): void {
-		$this->gateway->prefix_order = 'shop2';
-		$this->make_renewal_order( 'shop2' . ( $this->order->get_id() - 1 ) );
-		$this->assert_completion_left_order_alone();
 	}
 }

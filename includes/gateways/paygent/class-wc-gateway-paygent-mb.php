@@ -478,6 +478,7 @@ class WC_Gateway_Paygent_MB extends WC_Payment_Gateway {
 				$order->add_order_note( 'Career type is Softbank.' );
 			}
 			$order->add_meta_data( '_paygent_order_id', $send_data['trading_id'], true );
+			$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
 			if ( isset( $response['result_array'][0]['redirect_html'] ) ) {
 				$order->add_meta_data( '_redirect_html', mb_convert_encoding( $response['result_array'][0]['redirect_html'], 'UTF-8', 'SJIS' ) );
 			}
@@ -664,6 +665,7 @@ window.onload = send_form_submit;
 					// Check response.
 					if ( '0' === $response['result'] && isset( $response['result_array'] ) ) {
 						$order->add_meta_data( '_paygent_order_id', $response['result_array'][0]['trading_id'], true );
+						$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
 
 						$this->save_trading_id_running_id( $telegram_kind, $order, $response );
 						// Return thank you redirect.
@@ -1056,10 +1058,12 @@ window.onload = send_form_submit;
 	 * A renewal can still be paid by a one-time application (100), because the
 	 * add-on class is only registered while the credit card gateway is enabled.
 	 * Such an order needs its capture. It has a transaction ID or, when the
-	 * customer never came back to the thank you page, a _paygent_order_id made
-	 * from its own order number. An au application sent after the customer's
-	 * au ID check does not store that meta, but it is captured on approval
-	 * (sales_flg = 1) and accepts no 101 anyway.
+	 * customer never came back to the thank you page, its own order ID in
+	 * _paygent_applied_order_id. That meta is written together with
+	 * _paygent_order_id, so a copy inherited from another order names that
+	 * order. An au application sent after the customer's au ID check stores
+	 * neither, but it is captured on approval (sales_flg = 1) and accepts no
+	 * 101 anyway.
 	 *
 	 * @param WC_Order $order Order object.
 	 * @return bool
@@ -1071,13 +1075,13 @@ window.onload = send_form_submit;
 		if ( $order->get_transaction_id() ) {
 			return false;
 		}
-		$trading_id = (string) $order->get_meta( '_paygent_order_id' );
-		// Prefixes saved before 3.0.0 may contain digits, so compare the whole
-		// value first. The digits alone cover a prefix changed since then.
-		if ( $this->prefix_order . $order->get_id() === $trading_id ) {
-			return false;
+		$applied_order_id = $order->get_meta( '_paygent_applied_order_id' );
+		if ( $applied_order_id ) {
+			return (int) $applied_order_id !== $order->get_id();
 		}
-		return preg_replace( '/[^0-9]/', '', $trading_id ) !== (string) $order->get_id();
+		// Applications sent by 3.0.1 or older only left the trading ID.
+		$prefix = $this->prefix_order ? $this->prefix_order : 'wc_';
+		return $prefix . $order->get_id() !== $order->get_meta( '_paygent_order_id' );
 	}
 
 	/**
