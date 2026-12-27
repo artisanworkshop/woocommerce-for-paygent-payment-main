@@ -1080,8 +1080,20 @@ window.onload = send_form_submit;
 			return (int) $applied_order_id !== $order->get_id();
 		}
 		// Applications sent by 3.0.1 or older only left the trading ID.
-		$prefix = $this->prefix_order ? $this->prefix_order : 'wc_';
-		return $prefix . $order->get_id() !== $order->get_meta( '_paygent_order_id' );
+		$trading_id = $order->get_meta( '_paygent_order_id' );
+		$prefix     = $this->prefix_order ? $this->prefix_order : 'wc_';
+		if ( $prefix . $order->get_id() !== $trading_id ) {
+			return true;
+		}
+		// "shop2" + order 20 reads like "shop" + order 220, and saving the
+		// settings strips the digits of an older prefix. A copy still equals the
+		// value of the subscription it came from.
+		foreach ( wcs_get_subscriptions_for_renewal_order( $order ) as $subscription ) {
+			if ( $subscription->get_meta( '_paygent_order_id' ) === $trading_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

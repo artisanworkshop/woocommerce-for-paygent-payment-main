@@ -417,9 +417,36 @@ class MbStatusCompletedSaleTest extends TestCase {
 		// Versions before 3.0.0 saved the order prefix without removing digits.
 		$this->gateway->prefix_order = 'shop2';
 		$this->make_renewal_order( 'shop2' . $this->order->get_id() );
+		$subscription = $this->attach_subscription( 'shop2' . ( $this->order->get_id() - 1 ) );
 
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
+		$this->delete_test_order( $subscription );
 
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+	}
+
+	public function test_completed_sends_nothing_when_older_inherited_id_equals_subscription(): void {
+		// Without _paygent_applied_order_id, "shop2" + order 20 is the same text
+		// as "shop" + order 220. Only the subscription shows where it came from.
+		$this->gateway->prefix_order = 'shop';
+		$this->make_renewal_order( 'shop' . $this->order->get_id() );
+		$subscription = $this->attach_subscription( 'shop' . $this->order->get_id() );
+
+		$this->assert_completion_left_order_alone();
+		$this->delete_test_order( $subscription );
+	}
+
+	/**
+	 * Link the fixture to a stand-in for the subscription it renews.
+	 *
+	 * @param string $paygent_order_id The _paygent_order_id of the subscription.
+	 */
+	private function attach_subscription( string $paygent_order_id ): \WC_Order {
+		$subscription = wc_create_order();
+		$subscription->update_meta_data( '_paygent_order_id', $paygent_order_id );
+		$subscription->save();
+		$this->order->update_meta_data( '_subscription_renewal', $subscription->get_id() );
+		$this->order->save();
+		return $subscription;
 	}
 }
