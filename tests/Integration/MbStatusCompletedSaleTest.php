@@ -404,33 +404,36 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->assert_completion_left_order_alone();
 	}
 
-	public function test_completed_does_not_take_matching_digits_for_own_payment(): void {
-		// Orders without _paygent_applied_order_id: "shop2" + order 20 has the
-		// digits of order 220.
-		$this->gateway->prefix_order = 'shop2';
-		$id                          = (string) $this->order->get_id();
-		$this->make_renewal_order( 'x' . $id );
-		$this->assert_completion_left_order_alone();
-	}
-
-	public function test_completed_captures_older_paid_renewal_with_digits_in_prefix(): void {
-		// Versions before 3.0.0 saved the order prefix without removing digits.
-		$this->gateway->prefix_order = 'shop2';
-		$this->make_renewal_order( 'shop2' . $this->order->get_id() );
+	public function test_completed_captures_older_paid_renewal_after_prefix_change(): void {
+		// Orders without _paygent_applied_order_id. Versions before 3.0.0 saved
+		// the prefix with digits, and saving the settings now strips them.
+		$this->gateway->prefix_order = 'shop';
+		$own_trading_id              = 'shop2' . $this->order->get_id();
+		$this->make_renewal_order( $own_trading_id );
 		$subscription = $this->attach_subscription( 'shop2' . ( $this->order->get_id() - 1 ) );
 
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
 		$this->delete_test_order( $subscription );
 
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
 	}
 
 	public function test_completed_sends_nothing_when_older_inherited_id_equals_subscription(): void {
-		// Without _paygent_applied_order_id, "shop2" + order 20 is the same text
-		// as "shop" + order 220. Only the subscription shows where it came from.
+		// "shop2" + order 20 is the same text as "shop" + order 220. Only the
+		// subscription shows where it came from.
 		$this->gateway->prefix_order = 'shop';
 		$this->make_renewal_order( 'shop' . $this->order->get_id() );
 		$subscription = $this->attach_subscription( 'shop' . $this->order->get_id() );
+
+		$this->assert_completion_left_order_alone();
+		$this->delete_test_order( $subscription );
+	}
+
+	public function test_completed_sends_nothing_when_older_inherited_id_left_the_subscription(): void {
+		// Changing the payment method gives the subscription a new trading ID.
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$subscription = $this->attach_subscription( 'wcpg999999' );
 
 		$this->assert_completion_left_order_alone();
 		$this->delete_test_order( $subscription );
