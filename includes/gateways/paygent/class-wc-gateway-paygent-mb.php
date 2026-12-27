@@ -478,6 +478,7 @@ class WC_Gateway_Paygent_MB extends WC_Payment_Gateway {
 				$order->add_order_note( 'Career type is Softbank.' );
 			}
 			$order->add_meta_data( '_paygent_order_id', $send_data['trading_id'], true );
+			$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
 			if ( isset( $response['result_array'][0]['redirect_html'] ) ) {
 				$order->add_meta_data( '_redirect_html', mb_convert_encoding( $response['result_array'][0]['redirect_html'], 'UTF-8', 'SJIS' ) );
 			}
@@ -664,6 +665,7 @@ window.onload = send_form_submit;
 					// Check response.
 					if ( '0' === $response['result'] && isset( $response['result_array'] ) ) {
 						$order->add_meta_data( '_paygent_order_id', $response['result_array'][0]['trading_id'], true );
+						$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
 
 						$this->save_trading_id_running_id( $telegram_kind, $order, $response );
 						// Return thank you redirect.
@@ -1028,6 +1030,11 @@ window.onload = send_form_submit;
 					$send_sales_data['running_id']        = $order->get_meta( 'running_id', true );
 					$send_sales_data['running_target_ym'] = date_i18n( 'Ym' );
 				}
+			} elseif ( $this->is_renewal_without_own_payment( $order ) ) {
+				// Paygent bills and captures the renewal month on its own schedule
+				// (d Payment stores that did not register a capture date do it with
+				// 121 or on the Paygent site), so 101 never applies to this order.
+				return;
 			} else {
 				$telegram_kind   = '101';
 				$send_sales_data = array();
@@ -1036,6 +1043,57 @@ window.onload = send_form_submit;
 				$this->paygent_request->order_paygent_status_completed( $order_id, $telegram_kind, $this, $send_sales_data );
 			}
 		}
+	}
+
+	/**
+	 * Whether the order is a subscription renewal that was not paid by a
+	 * one-time carrier payment of its own.
+	 *
+	 * An automatic renewal is billed by Paygent under the running contract, so
+	 * the order has no payment_id, and its _paygent_order_id is either missing
+	 * or a copy of an earlier order's value: Subscriptions copies order meta to
+	 * the renewal, but never the transaction ID. A capture sent for it would
+	 * look up a payment that does not exist or, worse, capture the earlier one.
+	 *
+	 * A renewal can still be paid by a one-time application (100), because the
+	 * add-on class is only registered while the credit card gateway is enabled.
+	 * Such an order needs its capture. It has a transaction ID or, when the
+	 * customer never came back to the thank you page, its own order ID in
+	 * _paygent_applied_order_id. That meta is written together with
+	 * _paygent_order_id, so a copy inherited from another order names that
+	 * order. An au application sent after the customer's au ID check stores
+	 * neither, but it is captured on approval (sales_flg = 1) and accepts no
+	 * 101 anyway.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return bool
+	 */
+	private function is_renewal_without_own_payment( $order ) {
+		if ( ! function_exists( 'wcs_order_contains_renewal' ) || ! wcs_order_contains_renewal( $order ) ) {
+			return false;
+		}
+		if ( $order->get_transaction_id() ) {
+			return false;
+		}
+		$applied_order_id = $order->get_meta( '_paygent_applied_order_id' );
+		if ( $applied_order_id ) {
+			return (int) $applied_order_id !== $order->get_id();
+		}
+		// Applications sent by 3.0.1 or older only left the trading ID, which is
+		// the order prefix of that time followed by the order ID.
+		$trading_id = (string) $order->get_meta( '_paygent_order_id' );
+		$own_id     = (string) $order->get_id();
+		if ( substr( $trading_id, -strlen( $own_id ) ) !== $own_id ) {
+			return true;
+		}
+		// "shop2" + order 20 also ends with 220, but a copy still equals the value
+		// of the subscription it came from.
+		foreach ( wcs_get_subscriptions_for_renewal_order( $order ) as $subscription ) {
+			if ( $subscription->get_meta( '_paygent_order_id' ) === $trading_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

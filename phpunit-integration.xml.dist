@@ -27,6 +27,8 @@
 	</source>
 
 	<php>
+		<!-- WordPress and WooCommerce alone take most of the 128M default of the container. -->
+		<ini name="memory_limit" value="256M"/>
 		<!-- WordPress root path inside the wp-env tests-cli container. -->
 		<env name="PAYGENT_WP_ROOT" value="/var/www/html"/>
 	</php>
