@@ -55,7 +55,7 @@
 ### 修正しなかった指摘
 | ID | bot | 重大度 | 理由 | スレッド |
 |---|---|---|---|---|
-| G3-1 | Copilot | Low | 3.0.1 以前の申込で 4 つの条件が重なったときだけ、親注文の決済に 101 を送り得る。送らない側に倒すと G2-1 に戻る | https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60#discussion_r5066455290（未解決） |
+| G3-1 | Copilot | Low | 3.0.1 以前の申込で 4 つの条件が重なったときだけ、親注文の決済に 101 を送り得る。起きる可能性がごく低く、売上処理をさらに変えても bot の再レビューを受けられないため、#61 に分けた。直し方は、親注文の値とも比べること | https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60#discussion_r5066455290（未解決） |
 | G1-3 | Copilot | 誤検知 | `WC_Data::add_meta_data( …, true )` は既存の値を置き換える | https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60#discussion_r5065934867（Copilot が解決済みにした） |
 | G4-1 | Copilot | 誤検知 | docomo の経路は `mb_check_open_id()` の末尾で保存している | https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/60#discussion_r5066515500（Copilot が解決済みにした） |
 
@@ -74,9 +74,11 @@
 - #57 CC を無効にすると、MB が継続課金に対応しないクラスで登録される
 - #58 キャリア継続課金のスキルの記述の誤り
 - #59 決済できなかった CC の更新注文を完了にすると、親注文の決済に 022 を送ることがある
+- #61 3.0.1 以前の申込で、まれに親注文の決済に 101 を送ることがある（G3-1）
 
 ## 次にできること（人間の判断）
 - マージ（GitHub 上で人間が行う）→ マージ後は `/post-merge`
+- 新しい注文メタ `_paygent_applied_order_id` を保存することの確認（計画には無かった変更）
 - 実際のサンドボックスでの確認（顧客が 100 で支払った更新注文を完了にして 094 → 101 が通ること）
-- G3-1 を直す場合: `/dev-cycle fix G3-1`（比較の相手に親注文の `_paygent_order_id` を加える）
-- backlog の未起票分（R1-X2・R1-L2・G3-1）の Issue 化: `/backlog-issue`
+- G3-1（#61）をこの PR で直す場合: `/dev-cycle fix G3-1`（比較の相手に親注文の `_paygent_order_id` を加える）
+- backlog の未起票分（R1-X2・R1-L2。どちらも Low）の Issue 化: `/backlog-issue`
