@@ -280,10 +280,12 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
   （`_paygent_customer_card_id`オーダーメタは申込時の記録用）。複数カード保存時は
   デフォルトトークンの入れ替わりに注意
 - キャリア継続課金: `120`（申込）→ `121`（申込時の注文の売上）、継続課金IDは `_paygent_running_id` に保存。
-  毎月の売上は Paygent が自動で行うので、更新注文で `121` は送らない（例外: 売上実施日を申請していない d払いの加盟店）
+  毎月の売上は Paygent が自動で行うので、更新注文で `121` は送らない。
+  売上実施日を申請していない d払いの加盟店だけは毎月の `121` が要るが、送る機能は未実装
 - Subscriptions は注文メタを更新注文へコピーする（`_paygent_order_id`・`trading_id` も。`_transaction_id` はコピーしない）。
   番号のメタがあっても自分の決済とは限らないので、売上・取消を送る前に持ち主を確かめる。MB の完了処理は
-  `is_renewal_without_own_payment()` で対応済み、返金（#55）と CC の完了処理（#59）は未対応
+  `is_renewal_without_own_payment()` で対応済み（3.0.1 以前の申込に残る例外は #61）、
+  返金（#55）と CC の完了処理（#59）は未対応
 - `woocommerce_order_status_completed` は全ゲートウェイの処理が走る。`094` で照会する前に `get_payment_method()` を確かめる
 - Subscriptions は CI に無く、結合テストは `tests/Integration/subscriptions-stubs.php` のスタブで動く。実物での動作は別に確かめる
 
