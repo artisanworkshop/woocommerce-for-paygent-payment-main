@@ -1,5 +1,6 @@
 # After pushing a new tag, this workflow will deploy the plugin to the WordPress.org plugin repository and create a new release on GitHub with the attached zip file.
-# git push origin --tags
+# Push only the release tag, to the upstream repository. A tag pushed to a fork does not deploy.
+# git push upstream <version>
 name: Deploy and Release Plugin
 on:
   push:

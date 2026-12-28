@@ -10,8 +10,8 @@ Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.1）�
 | 項目 | バージョン |
 | --- | --- |
 | PHP | >= 7.4（推奨 8.2+） |
-| WordPress | >= 5.0（推奨 7.0+ / 7.1.3で検証済み） |
-| WooCommerce | >= 8.0.0（推奨 11.0+ / 11.2.1で検証済み） |
+| WordPress | >= 5.0（推奨 7.0+ / 7.2で検証済み） |
+| WooCommerce | >= 8.0.0（推奨 11.0+ / 11.4.1で検証済み） |
 | WooCommerce Subscriptions | 継続課金使用時のみ必須 |
 
 ## Git・PR 運用
@@ -21,6 +21,10 @@ Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.1）�
 - ドキュメントだけの更新もフォークの `trunk` にコミットし、`trunk` から upstream へ PR を出す（PR #42・#45）。
   それが upstream に入る前に作業ブランチを切ると、その PR に混入する（PR #46 に #45 のコミットが入った）
 - Codex は push では自動レビューしない。PR に `@codex review` とコメントして依頼する（dev-cycle は `--request-codex`）
+- `@playwright/test` は `~1.64.1` に留める（1.65 以降は CI の Node 20 でテストされていない）。上げるときは workflow の `node-version` も上げる
+- リリース用の `release/<ver>` ブランチとタグは、フォークではなく upstream に直接 push する
+  （タグの push は、ユーザーが明示的に指示したときだけ）。`Tested up to` の根拠は、
+  CI の結合テストのログにある `Bootstrap OK — WordPress x + WooCommerce y loaded.`
 
 ## ファイル構成
 
@@ -275,7 +279,15 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
   で取得した**顧客の現在のデフォルトWC決済トークン**の`customer_card_id`メタを使用
   （`_paygent_customer_card_id`オーダーメタは申込時の記録用）。複数カード保存時は
   デフォルトトークンの入れ替わりに注意
-- キャリア継続課金: `120`（申込）→ `121`（売上）、継続課金IDは `_paygent_running_id` に保存
+- キャリア継続課金: `120`（申込）→ `121`（申込時の注文の売上）、継続課金IDは `_paygent_running_id` に保存。
+  毎月の売上は Paygent が自動で行うので、更新注文で `121` は送らない。
+  売上実施日を申請していない d払いの加盟店だけは毎月の `121` が要るが、送る機能は未実装
+- Subscriptions は注文メタを更新注文へコピーする（`_paygent_order_id`・`trading_id` も。`_transaction_id` はコピーしない）。
+  番号のメタがあっても自分の決済とは限らないので、売上・取消を送る前に持ち主を確かめる。MB の完了処理は
+  `is_renewal_without_own_payment()` で対応済み（3.0.1 以前の申込に残る例外は #61）、
+  返金（#55）と CC の完了処理（#59）は未対応
+- `woocommerce_order_status_completed` は全ゲートウェイの処理が走る。`094` で照会する前に `get_payment_method()` を確かめる
+- Subscriptions は CI に無く、結合テストは `tests/Integration/subscriptions-stubs.php` のスタブで動く。実物での動作は別に確かめる
 
 ### Block Checkoutで保存カード（トークン）を扱うとき
 
@@ -288,9 +300,8 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
 
 - `process_payment()` の `result` は **`'success'` または `'failure'` のみ**が有効値。`'failed'` 等の
   独自文字列は WooCommerce が認識せず、Store API は `result==='failure'` の時だけ
-  `wc_add_notice()` の内容をエラーレスポンスへ変換する（それ以外は通知を無言で破棄）。
-  実際に MB/ATM/BN 等で `'failed'` を返しており、Block Checkoutで顧客にPaygentの実エラーが
-  表示されず「Something went wrong」になるバグがあった（2026-07修正）
+  `wc_add_notice()` の内容をエラーレスポンスへ変換する（それ以外は通知を無言で破棄し、
+  顧客には「Something went wrong」とだけ出る）
 - Block Checkout（Store API）中かどうかの判定は `is_checkout()` だけでは不十分（Store API
   リクエストでは false）。`wc_is_store_api_request()`（WC 6.9+）を併用する
 - 外部認証（3DS2等）からのリダイレクト復帰後は通常ページロードのため、Block Checkout では
@@ -303,8 +314,8 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
 - 手順: `npm run make-pot` → `msgmerge` で ja.po 更新 → 翻訳 → `npm run make-json`、
   `.mo` は `msgfmt` で生成
 - `i18n/*.json` は `.distignore` で配布除外（ローカル開発用）。本番翻訳は
-  translate.wordpress.org の言語パックが配信するため、**リリース（タグpush）前に
-  ja.po を GlotPress へインポートする**（怠ると新規文字列が英語のままになる）
+  translate.wordpress.org の言語パックが配信する。GlotPress の原文は SVN から取り込まれるので、
+  **タグ push のデプロイ後、原文数が増えたのを確かめてから ja.po をインポートする**（怠ると新規文字列が英語のままになる）
 - `i18n/*.mo` は配布する（共通PHPセキュリティ通知が、言語パックに無い訳を同梱 `.mo` から補うため。Issue #44）。
   `.po` と食い違わないよう、文字列の追加は wp-i18n スキルの `po-add-entry.py` か `msgfmt` で `.mo` まで更新する
 - Block JS の翻訳は抽象クラスの `set_script_translations()` ヘルパーで読み込む。
