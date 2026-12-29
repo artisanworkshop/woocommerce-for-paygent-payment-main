@@ -657,7 +657,45 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 */
 	public function order_paidy_status_completed( $order_id ) {
 		$telegram_kind = '341';
-		$this->paygent_request->order_paygent_status_completed( $order_id, $telegram_kind, $this );
+		$this->paygent_request->order_paygent_status_completed( $order_id, $telegram_kind, $this, $this->get_payment_ids( wc_get_order( $order_id ) ) );
+	}
+
+	/**
+	 * Get the IDs that name the payment of an order at Paygent.
+	 *
+	 * The transaction ID of Paidy orders is the ID that Paidy assigned, which
+	 * Paygent does not accept as a payment ID.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array payment_id and trading_id. One of them is empty.
+	 */
+	private function get_payment_ids( $order ) {
+		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
+		return array(
+			'payment_id' => $payment_id,
+			// The order_ref given to Paidy becomes the trading ID at Paygent.
+			'trading_id' => '' === $payment_id ? (string) $order->get_id() : '',
+		);
+	}
+
+	/**
+	 * Compare the payment that is about to be captured with the order.
+	 *
+	 * The sale has no amount: it captures everything that was authorized. The
+	 * store can complete an order whose payment was never confirmed.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Payment in the inquiry response.
+	 * @return string Name of the first field that differs, or an empty string.
+	 */
+	public function find_sale_mismatch( $order, $payment ) {
+		if ( 22 !== (int) ( $payment['payment_type'] ?? 0 ) ) {
+			return 'payment_type';
+		}
+		if ( (string) ( $payment['trading_id'] ?? '' ) !== (string) $order->get_id() ) {
+			return 'trading_id';
+		}
+		return WC_Paygent_Payment_Verifier::is_same_amount( $payment['payment_amount'] ?? '', $order->get_total() ) ? '' : 'payment_amount';
 	}
 
 	/**

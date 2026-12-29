@@ -1075,6 +1075,31 @@ class ReturnVerificationTest extends TestCase {
 		$this->assertSame( '5001', $order->get_meta( '_paygent_payment_id' ) );
 	}
 
+	public static function products_of_paidy_orders(): array {
+		return array(
+			'completed by the store' => array( false ),
+			'completed right away'   => array( true ),
+		);
+	}
+
+	/**
+	 * @dataProvider products_of_paidy_orders
+	 */
+	public function test_sale_of_a_completed_paidy_order_is_sent_for_the_confirmed_payment( bool $is_virtual ): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy', 1000, $is_virtual );
+		$this->apply( $order, '5001', '20', array( 'paidy_payment_id' => 'pay_1' ) );
+
+		$this->visit( $gateway, $order );
+		$this->assertSame( $is_virtual ? 'completed' : 'processing', $this->reload( $order )->get_status() );
+		$this->reload( $order )->update_status( 'completed' );
+
+		$this->assertSame( array( '094', '094', '341' ), $this->paygent->kinds() );
+		$this->assertSame( '5001', $this->paygent->sent[2]['data']['payment_id'] );
+		$this->assertTrue( $this->reload( $order )->has_status( 'completed' ) );
+		$this->assertStringContainsString( 'Success this order set to sale', $this->notes( $order ) );
+	}
+
 	public function test_processing_paidy_order_with_a_transaction_id_is_left_alone(): void {
 		$gateway = $this->gateway( 'paygent_paidy' );
 		$order   = $this->order( 'paygent_paidy' );

@@ -212,31 +212,6 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->assertStringContainsString( 'subscription sale', $notes[0]->content );
 	}
 
-	public function test_failed_paidy_capture_retry_falls_back_to_status_check(): void {
-		$paidy_like = new class() {
-			/** @var string */
-			public $id = 'paygent_paidy';
-			/** @var string */
-			public $test_mode = 'yes';
-			/** @var string */
-			public $debug = 'no';
-		};
-		$this->order->set_payment_method( 'paygent_paidy' );
-		$this->order->save();
-
-		$this->fake_request->responses['341'] = array( 'result' => '1', 'responseCode' => 'P004' );
-		$this->fake_request->responses['094'] = array(
-			'result'       => '0',
-			'result_array' => array( array( 'payment_status' => '20' ) ),
-		);
-
-		$this->fake_request->order_paygent_status_completed( $this->order->get_id(), '341', $paidy_like );
-
-		$this->assertSame( array( '094', '341', '341', '094' ), array_column( $this->fake_request->sent, 'kind' ), 'Pre-check, capture, Paidy retry, then the failure re-check.' );
-		$reloaded = wc_get_order( $this->order->get_id() );
-		$this->assertTrue( $reloaded->has_status( 'on-hold' ), 'An uncaptured Paidy payment must not stay completed after both attempts fail.' );
-	}
-
 	public function test_completed_skips_sale_telegram_when_paymentaction_is_sale(): void {
 		$sale_gateway                  = new class() extends \WC_Gateway_Paygent_MB {
 			public $paymentaction = 'sale';

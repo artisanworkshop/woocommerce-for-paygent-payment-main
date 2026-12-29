@@ -119,6 +119,22 @@ class PaidyNoticeTest extends TestCase {
 	}
 
 	/**
+	 * Completing the order sells the confirmed payment, so another one must not do it.
+	 */
+	public function test_sale_of_another_payment_does_not_complete_the_order(): void {
+		foreach ( array( '5001' => 'completed', '9999' => 'processing' ) as $confirmed_id => $expected ) {
+			$order = $this->order( 'paygent_paidy', 'processing' );
+			$order->update_meta_data( '_paygent_payment_id', (string) $confirmed_id );
+			$order->save();
+
+			$order = $this->notify( $order, '40', '1000' );
+
+			$this->assertSame( $expected, $order->get_status() );
+			$this->assertCount( 'completed' === $expected ? 0 : 1, $this->mismatch_notes( $order ) );
+		}
+	}
+
+	/**
 	 * A partial refund creates a payment with the remaining amount.
 	 */
 	public function test_notice_after_a_partial_refund_adds_no_warning(): void {

@@ -245,6 +245,8 @@ pdftotext "2025docs/<path>.pdf" - | less
 CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set_transaction_id()`
 経由で payment_id を WooCommerce 注文の「Transaction ID」欄に保存する。注文メモには載らないため、
 ユーザー向け手順書や調査では加盟店管理者サイトを案内する前にまずこの欄を確認する。
+Paidy だけは、この欄に Paidy 側の ID（`pay_…`）が入り、Paygent の電文には使えない。Paygent の決済 ID は
+`_paygent_payment_id` メタ（照会で確かめた注文だけ）にあり、無ければ注文番号を trading_id として送る（`get_payment_ids()`）。
 
 ### 返金・取消を実装するとき
 

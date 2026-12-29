@@ -587,12 +587,12 @@ class WC_Paygent_Endpoint {
 		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
 		if ( 'paygent_paidy' !== $order->get_payment_method() ) {
 			$mismatch = 'payment_method';
+		} elseif ( '' !== $payment_id && 'processing' !== $status && (string) ( $get_array['payment_id'] ?? '' ) !== $payment_id ) {
+			// Only the confirmed payment completes or cancels the order.
+			$mismatch = 'payment_id';
 		} elseif ( 'cancelled' === $status && '' !== $payment_id ) {
-			// Only the end of the confirmed payment cancels the order, whatever
-			// its total is by now.
-			if ( (string) ( $get_array['payment_id'] ?? '' ) !== $payment_id ) {
-				$mismatch = 'payment_id';
-			}
+			// Its end counts, whatever the order total is by now.
+			$mismatch = '';
 		} elseif ( ! WC_Paygent_Payment_Verifier::is_same_amount( $get_array['payment_amount'] ?? '', $order->get_total() ) ) {
 			$mismatch = 'payment_amount';
 		}
