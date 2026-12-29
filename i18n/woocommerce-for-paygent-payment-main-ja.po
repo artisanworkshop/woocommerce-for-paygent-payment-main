@@ -2400,6 +2400,12 @@ msgstr ""
 "API 公開キーが設定されていません。 管理ページで API 公開キーを設定してくださ"
 "い。"
 
+#: includes/gateways/paygent/class-wc-gateway-paygent-paidy.php:592
+msgid "Paidy refunds must be 1 yen or more. Nothing was sent to Paygent."
+msgstr ""
+"Paidy の返金額は 1 円以上にしてください。ペイジェントには何も送信していませ"
+"ん。"
+
 #: includes/gateways/paygent/class-wc-gateway-paygent-paidy.php:598
 #: includes/gateways/paygent/class-wc-gateway-paygent-rakuten-pay.php:390
 msgid "Success the cancel for paygent."
@@ -2416,6 +2422,15 @@ msgstr "ペイジェント側のキャンセル処理に失敗しました。"
 #: includes/gateways/paygent/class-wc-gateway-paygent-rakuten-pay.php:400
 msgid "Success the refund for paygent."
 msgstr "ペイジェント側の払い戻し処理に成功しました。"
+
+#: includes/gateways/paygent/class-wc-gateway-paygent-paidy.php:609
+msgid ""
+"Paidy can only cancel the whole amount before the sale is confirmed. Nothing "
+"was sent to Paygent. Please complete the order first, then refund a part of "
+"it."
+msgstr ""
+"Paidy は、売上が確定する前は全額の取消しかできません。ペイジェントには何も送"
+"信していません。先に注文を完了にしてから、一部を返金してください。"
 
 #: includes/gateways/paygent/class-wc-gateway-paygent-paidy.php:615
 #: includes/gateways/paygent/class-wc-gateway-paygent-paypay.php:307
