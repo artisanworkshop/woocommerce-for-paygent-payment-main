@@ -3,8 +3,8 @@ Contributors: artisan-workshop-1, shohei.tanaka
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=info@artws.info&item_name=Donation+for+Artisan&currency_code=JPY
 Tags: woocommerce, payment Gateway, japan
 Requires at least: 5.0
-Tested up to: 7.1
-Stable tag: 3.0.1
+Tested up to: 7.2
+Stable tag: 3.0.2
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,16 @@ A: On Apache, the plugin writes an .htaccess file into wp-content/uploads/wc-pay
 5. Convenience Store Payment setting
 
 == Changelog ==
+
+= 3.0.2 - 2026-12-30 =
+* Security - Confirm the payment with Paygent before an order moves on when the customer returns to the store (Carrier Payment, PayPay, Rakuten Pay, Paidy and Bank Net), and remove unused 3D Secure code from Credit Card and Multi-Currency Credit Card. We recommend that all stores update.
+* Security - Accept a Paidy payment notice only when the payment method and the amount match the order.
+* Fixed - Bank Net orders no longer become failed when the customer returns to the store after paying.
+* Fixed - Completing a Paidy order now confirms the sale at Paygent. Orders that were completed with 3.0.1 or older are not confirmed afterwards, so please check them in Paygent Online before the authorization expires.
+* Fixed - A partial refund of a Paidy order refunds only the requested amount instead of the full amount. (#65)
+* Fixed - Completing an automatic renewal order of Carrier Payment no longer sends a sales request to Paygent. (#51)
+* Fixed - Carrier Payment refuses to refund a renewal order when it cannot tell which payment belongs to the order, so that another order's payment is not cancelled. Refund renewal orders that customers paid themselves with 3.0.1 or older in Paygent Online. (#55)
+* Updated - Tested with WordPress 7.2 and WooCommerce 11.4.1.
 
 = 3.0.1 - 2026-10-23 =
 * Added - Show administrators a dialog on admin screens when the site runs a PHP version affected by the critical PHP2Shell vulnerabilities (CVE-2026-109618 / CVE-2026-109619). The fix is in PHP 8.2.35, 8.3.36, 8.4.27 and 8.5.12; PHP 8.1 and older have no fixed release. "Don't show again" hides it for that user until the PHP version changes. (#44)

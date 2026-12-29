@@ -3,7 +3,7 @@
  * WooCommerce Paygent Payment Gateway
  *
  * @package WooCommerce\Paygent
- * @version 3.0.1
+ * @version 3.0.2
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,7 +24,7 @@ if ( ! class_exists( 'WC_Gateway_Paygent' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '3.0.1';
+		public $version = '3.0.2';
 
 		/**
 		 * Paygent Payment Gateways for WooCommerce Framework version.
