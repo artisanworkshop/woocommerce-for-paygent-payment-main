@@ -709,6 +709,10 @@ window.onload = send_form_submit;
 					$response  = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
 					// Check response.
 					if ( '0' === $response['result'] && isset( $response['result_array'] ) ) {
+						if ( '100' === $telegram_kind ) {
+							$order->update_meta_data( '_paygent_order_id', $send_data['trading_id'] );
+							$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
+						}
 						$this->save_trading_id_running_id( $telegram_kind, $order, $response );
 						// Return thank you redirect.
 						if ( isset( $response['result_array'][0]['redirect_url'] ) ) {
@@ -903,9 +907,38 @@ window.onload = send_form_submit;
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
 		if ( function_exists( 'wcs_order_contains_subscription' ) && wcs_order_contains_subscription( $order_id ) ) {
 			return $this->subscription_order_refund( $order_id, $amount );
-		} else {
-			return $this->general_order_refund( $order_id, $amount );
 		}
+		$order = wc_get_order( $order_id );
+		if ( $order && $this->is_renewal_with_unproven_payment( $order ) ) {
+			$message = __( 'This renewal order cannot be refunded from here, because it has no record of a Paygent payment of its own. Nothing was sent to Paygent. Please cancel the payment for the renewal month on the Paygent admin site, then record the refund with the manual refund button.', 'woocommerce-for-paygent-payment-main' );
+			$order->add_order_note( $message );
+			return new WP_Error( 'wc_' . $order_id . '_refund_failed', $message );
+		}
+		return $this->general_order_refund( $order_id, $amount );
+	}
+
+	/**
+	 * Whether the order is a subscription renewal whose own one-time carrier
+	 * payment cannot be proven.
+	 *
+	 * A refund sent for such an order would look up the _paygent_order_id that
+	 * Subscriptions copied from an earlier order and cancel that payment, which
+	 * cannot be undone. Unlike is_renewal_without_own_payment(), which decides
+	 * on captures, this never guesses from the text of the trading ID: refusing
+	 * a refund is visible and the store can still cancel on the Paygent site.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return bool
+	 */
+	private function is_renewal_with_unproven_payment( $order ) {
+		if ( ! function_exists( 'wcs_order_contains_renewal' ) || ! wcs_order_contains_renewal( $order ) ) {
+			return false;
+		}
+		// Subscriptions never copies the transaction ID to a renewal.
+		if ( $order->get_transaction_id() ) {
+			return false;
+		}
+		return (int) $order->get_meta( '_paygent_applied_order_id' ) !== $order->get_id();
 	}
 
 	/**
@@ -1061,9 +1094,8 @@ window.onload = send_form_submit;
 	 * customer never came back to the thank you page, its own order ID in
 	 * _paygent_applied_order_id. That meta is written together with
 	 * _paygent_order_id, so a copy inherited from another order names that
-	 * order. An au application sent after the customer's au ID check stores
-	 * neither, but it is captured on approval (sales_flg = 1) and accepts no
-	 * 101 anyway.
+	 * order. An au application sent by 3.0.1 or older stored neither, but it is
+	 * captured on approval (sales_flg = 1) and accepts no 101 anyway.
 	 *
 	 * @param WC_Order $order Order object.
 	 * @return bool
