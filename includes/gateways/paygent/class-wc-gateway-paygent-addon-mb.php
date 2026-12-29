@@ -37,7 +37,6 @@ class WC_Gateway_Paygent_Addon_MB extends WC_Gateway_Paygent_MB {
 			add_action( 'woocommerce_review_order_after_order_total', array( $this, 'paygent_mb_checkout_explain' ), 100 );
 			add_action( 'woocommerce_payment_complete', array( $this, 'paygent_mb_wcs_switch_upgrade_action' ), 10, 2 );
 		}
-		add_action( 'woocommerce_thankyou_' . $this->id, array( $this, 'mb_subscriptions_thankyou' ) );
 	}
 
 	/**
@@ -395,28 +394,6 @@ class WC_Gateway_Paygent_Addon_MB extends WC_Gateway_Paygent_MB {
 		if ( is_wp_error( $result ) ) {
 			// translators: %s: error message.
 			$renewal_order->update_status( 'failed', sprintf( __( 'Paygent Transaction Failed (%s)', 'woocommerce-for-paygent-payment-main' ), $result->get_error_message() ) );
-		}
-	}
-
-	/**
-	 * Handles the thank you page for subscriptions.
-	 *
-	 * @param int $order_id Order ID.
-	 */
-	public function mb_subscriptions_thankyou( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$payment_method = $order->get_payment_method();
-		if ( $payment_method === $this->id ) {
-			if ( $this->is_subscription( $order_id ) && isset( $_GET['running_id'] ) ) {// phpcs:ignore
-				$order->update_meta_data( 'running_id', $_GET['running_id'] );// phpcs:ignore
-				if ( 'yes' === $this->update_status ) {
-					$order->update_status( 'completed' );
-				} else {
-					$order->update_status( 'processing' );
-				}
-				$order->save_meta_data();
-				$order->save();
-			}
 		}
 	}
 

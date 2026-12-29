@@ -270,6 +270,7 @@ class WC_Gateway_Paygent_Rakuten_Pay extends WC_Payment_Gateway {
 			$order->add_meta_data( '_paygent_order_id', $response['result_array'][0]['trading_id'], true );
 			$order->add_meta_data( '_paygent_rakuten_html', $response['result_array'][0]['redirect_html'], true );
 			$order->save();
+			WC_Paygent_Payment_Verifier::record_application( $order, $telegram_kind, $send_data['trading_id'], $send_data['payment_amount'], $response['result_array'][0] );
 		} else {
 			$this->paygent_request->error_response( $response, $order );
 			return array(
@@ -327,18 +328,37 @@ class WC_Gateway_Paygent_Rakuten_Pay extends WC_Payment_Gateway {
 	 * @return void
 	 */
 	public function paygent_rakutenpay_thankyou( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$payment_method = $order->get_payment_method();
-		if ( $payment_method === $this->id && isset( $_GET['payment_id'] ) && isset( $_GET['rakuten_order_id'] ) ) {// phpcs:ignore
-			try {
-				$order->set_transaction_id( wc_clean( wp_unslash( $_GET['payment_id'] ) ) );//phpcs:ignore
-				$order->add_meta_data( '_rakuten_order_id', wc_clean( wp_unslash( $_GET['rakuten_order_id'] ) ), true );//phpcs:ignore
-				$order->save();
-			} catch ( WC_Data_Exception $e ) {
-				$order->add_order_note( $e->getErrorCode() . ':' . $e->getMessage() );
-			}
-			$order->update_status( 'processing', __( 'Rakuten Pay payment was successful.', 'woocommerce-for-paygent-payment-main' ) );
+		WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
+	}
+
+	/**
+	 * What a paid Rakuten Pay payment looks like in an inquiry response.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array
+	 */
+	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
+		return array(
+			'payment_type' => 17,
+			// Authority OK, sales completed.
+			'statuses'     => array( '20', '40' ),
+		);
+	}
+
+	/**
+	 * Move the order forward after its payment was confirmed at Paygent.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment. See WC_Paygent_Payment_Verifier.
+	 * @return void
+	 */
+	public function complete_verified_payment( $order, $payment ) {
+		$order->set_transaction_id( $payment['payment_id'] );
+		if ( ! empty( $payment['inquiry']['rakuten_order_id'] ) ) {
+			$order->update_meta_data( '_rakuten_order_id', wc_clean( $payment['inquiry']['rakuten_order_id'] ) );
 		}
+		$order->save();
+		$order->update_status( 'processing', __( 'Rakuten Pay payment was successful.', 'woocommerce-for-paygent-payment-main' ) );
 	}
 
 	/**

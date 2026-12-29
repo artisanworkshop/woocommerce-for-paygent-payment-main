@@ -118,7 +118,7 @@ process_payment()
   → 成功: redirect_html を orderメタに保存
   → woocommerce_receipt_{id} で外部サービスへPOSTリダイレクト
   → 外部決済完了
-  → woocommerce_thankyou_{id} で結果確認・ステータス更新
+  → woocommerce_thankyou_{id} で 094 照会し、確かめられたときだけ更新（WC_Paygent_Payment_Verifier）
 ```
 
 ## PayPay 420 申込 主要パラメータ

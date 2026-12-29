@@ -17,7 +17,7 @@
 | --- | --- |
 | set_payment_method | CC系コードに注文の `set_payment_method()` / `payment_method` 上書きがないか。あれば呼び出し条件が正当か |
 | ドラフト注文再利用 | 3DS2リダイレクト（receipt経由）で外部認証へ出る間、Store API/クラシックのドラフト再利用で payment_method が上書きされる余地がないか（`set_cart_hash` の扱い） |
-| thankyou/リダイレクト復帰 | `tds2_status_change()`（thankyouフック）が payment_method に触れていないか。他ゲートウェイの thankyou/receipt フックが `paygent_cc` 注文に対して発火しない条件になっているか |
+| thankyou/リダイレクト復帰 | カードに注文を変える thankyou フックが無いこと（3DS2 の戻りは receipt 側の `paygent_3ds2_redirect_order()` だけで扱う）。他ゲートウェイの thankyou/receipt フックが `paygent_cc` 注文に対して発火しない条件になっているか |
 | 更新注文 | Subscriptionsの更新注文が親の支払い方法（paygent_cc）を引き継ぐか |
 | Webhook | `class-wc-paygent-endpoint.php` がCC注文のステータス/支払い方法を誤って書き換えないか |
 

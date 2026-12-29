@@ -193,6 +193,7 @@ class WC_Gateway_Paygent_PayPay extends WC_Payment_Gateway {
 			unset( $redirect_html_array[31] );
 			$order->add_meta_data( '_paygent_paypay_html', $redirect_html_array );
 			$order->save();
+			WC_Paygent_Payment_Verifier::record_application( $order, $telegram_kind, $send_data['trading_id'], $send_data['payment_amount'], $response['result_array'][0] );
 		} else {
 			$this->paygent_request->error_response( $response, $order );
 			return array(
@@ -255,20 +256,37 @@ class WC_Gateway_Paygent_PayPay extends WC_Payment_Gateway {
 	 * @return void
 	 */
 	public function paygent_paypay_thankyou( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$payment_method = $order->get_payment_method();
-		if ( $payment_method === $this->id && isset( $_GET['trading_id'] ) && $order->get_status() === 'on-hold' ) {// phpcs:ignore
-			try {
-				$order->set_transaction_id( $_GET['payment_id'] );// phpcs:ignore
-				if( isset( $_GET['paypay_payment_id'] ) ) {//phpcs:ignore
-					$order->add_meta_data( '_paypay_payment_id', $_GET['paypay_payment_id'] );//phpcs:ignore
-				}
-				$order->save();
-			} catch ( WC_Data_Exception $e ) {
-				$order->add_order_note( $e->getErrorCode() . ':' . $e->getMessage() );
-			}
-			$order->update_status( 'processing', __( 'PayPay payment was successful.', 'woocommerce-for-paygent-payment-main' ) );
+		WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
+	}
+
+	/**
+	 * What a paid PayPay payment looks like in an inquiry response.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array
+	 */
+	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
+		return array(
+			'payment_type' => 26,
+			// Authority OK, sales completed.
+			'statuses'     => array( '20', '40' ),
+		);
+	}
+
+	/**
+	 * Move the order forward after its payment was confirmed at Paygent.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment. See WC_Paygent_Payment_Verifier.
+	 * @return void
+	 */
+	public function complete_verified_payment( $order, $payment ) {
+		$order->set_transaction_id( $payment['payment_id'] );
+		if ( ! empty( $payment['inquiry']['paypay_payment_id'] ) ) {
+			$order->update_meta_data( '_paypay_payment_id', wc_clean( $payment['inquiry']['paypay_payment_id'] ) );
 		}
+		$order->save();
+		$order->update_status( 'processing', __( 'PayPay payment was successful.', 'woocommerce-for-paygent-payment-main' ) );
 	}
 
 	/**

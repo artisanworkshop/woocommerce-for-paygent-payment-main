@@ -57,6 +57,7 @@ woocommerce-for-paygent-payment-main/
 │   ├── class-wc-paygent-endpoint.php          ← REST API Webhook
 │   └── includes/
 │       ├── class-wc-gateway-paygent-request.php ← コアAPIクライアント
+│       ├── class-wc-paygent-payment-verifier.php ← 顧客が戻ったときの支払いの照会
 │       └── block/                              ← Block Checkout統合クラス（全9決済対応）
 │
 ├── src/blocks/                                ← Block Checkout用JSソース（webpack → build/）
@@ -264,6 +265,14 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
 
 ### リダイレクト型決済（MB等）の注意
 
+- 戻り URL の値（`payment_id`・`result` など）は顧客が書き換えられるので、注文を進める根拠にしない。
+  `WC_Paygent_Payment_Verifier::handle_return()` に任せる（094、継続課金は 125 で照会し、決済種別・取引 ID・金額・
+  ステータスが合ったときだけ `complete_verified_payment()` を呼ぶ）。確かめられなければ注文はそのままで、1・5・20 分後に照会し直す
+- 申込の電文が成功したら `record_application()` で送った取引 ID と金額を残す。申込の経路を足したら必ず入れる。
+  記録には注文 ID が入っていて、Subscriptions が別の注文へコピーした記録は使われない
+- Webhook が先に注文を「処理中」にすることがある。Webhook は決済 ID を保存しないので、戻りの照会で補っている
+- 商品の配送が要らない注文は「処理中」になっても WooCommerce が支払日を入れない。支払い済みかどうかを
+  `date_paid` で見る処理があるので、支払いを確かめたら自分で入れる
 - 外部認証へ出る決済は申込成功時に `$order->set_cart_hash( '' )`
   でStore API/クラシックのドラフト再利用を外す（payment_method
   上書き防止）。申込失敗でカートへ戻すときは現カートから復元する

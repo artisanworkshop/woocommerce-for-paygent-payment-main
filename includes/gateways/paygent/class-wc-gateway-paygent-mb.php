@@ -479,6 +479,7 @@ class WC_Gateway_Paygent_MB extends WC_Payment_Gateway {
 			}
 			$order->add_meta_data( '_paygent_order_id', $send_data['trading_id'], true );
 			$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
+			$this->record_application( $order, $telegram_kind, $send_data, $response );
 			if ( isset( $response['result_array'][0]['redirect_html'] ) ) {
 				$order->add_meta_data( '_redirect_html', mb_convert_encoding( $response['result_array'][0]['redirect_html'], 'UTF-8', 'SJIS' ) );
 			}
@@ -666,6 +667,7 @@ window.onload = send_form_submit;
 					if ( '0' === $response['result'] && isset( $response['result_array'] ) ) {
 						$order->add_meta_data( '_paygent_order_id', $response['result_array'][0]['trading_id'], true );
 						$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
+						$this->record_application( $order, $telegram_kind, $send_data, $response );
 
 						$this->save_trading_id_running_id( $telegram_kind, $order, $response );
 						// Return thank you redirect.
@@ -713,6 +715,7 @@ window.onload = send_form_submit;
 							$order->update_meta_data( '_paygent_order_id', $send_data['trading_id'] );
 							$order->update_meta_data( '_paygent_applied_order_id', $order->get_id() );
 						}
+						$this->record_application( $order, $telegram_kind, $send_data, $response );
 						$this->save_trading_id_running_id( $telegram_kind, $order, $response );
 						// Return thank you redirect.
 						if ( isset( $response['result_array'][0]['redirect_url'] ) ) {
@@ -847,52 +850,88 @@ window.onload = send_form_submit;
 	}
 
 	/**
-	 * Process the order status when the order is completed.
+	 * Remember an accepted application, so that its payment can be verified when
+	 * the customer returns.
+	 *
+	 * @param WC_Order $order         Order object.
+	 * @param string   $telegram_kind Telegram kind.
+	 * @param array    $send_data     Data sent.
+	 * @param array    $response      Response data.
+	 * @return void
+	 */
+	private function record_application( $order, $telegram_kind, $send_data, $response ) {
+		// The payment page reads the telegram kind from its URL.
+		if ( in_array( $telegram_kind, array( '100', '120' ), true ) ) {
+			WC_Paygent_Payment_Verifier::record_application( $order, $telegram_kind, $send_data['trading_id'], $send_data['amount'], $response['result_array'][0] ?? array() );
+		}
+	}
+
+	/**
+	 * Verify the payment when the customer returns from the carrier.
 	 *
 	 * @param int $order_id Order ID.
 	 * @return void
 	 */
 	public function mb_thankyou( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$payment_method = $order->get_payment_method();
-		if ( $payment_method === $this->id && isset( $_GET['payment_id'] ) ) {// phpcs:ignore
-			$payment_id = wc_clean( $_GET['payment_id'] );// phpcs:ignore
-			// set transaction id for Paygent Order Number.
-			$order->payment_complete( wc_clean( $payment_id ) );
-			// update (not add): the thankyou hook runs on every page view and
-			// concurrent requests could otherwise persist duplicate meta rows.
-			$order->update_meta_data( 'payment_id', wc_clean( $payment_id ) );
-			if ( 'yes' === $this->update_status ) {
-				$order->update_status( 'completed' );
-			} else {
-				$order->update_status( 'processing' );
-			}
-			$order->save();
-			if ( function_exists( 'wcs_order_contains_subscription' ) && wcs_order_contains_subscription( $order ) ) {
-				$subscription_parent = wcs_get_subscriptions_for_order( $order );
-				$keys                = array_keys( $subscription_parent );
-				$subscription        = wcs_get_subscription( $keys[0] );
-				// Set next payment date to first of next month with random time between 12:00:00 and 23:59:59.
-				$dates['next_payment'] = $this->calculate_next_payment_date();
-				$subscription->update_dates( $dates );
-				if ( isset( $_GET['running_id'] ) ) {// phpcs:ignore
-					if ( isset( $_GET['trading_id'] ) ) {// phpcs:ignore
-						$subscription->update_meta_data( 'trading_id', wc_clean( wp_unslash( $_GET['trading_id'] ) ) );// phpcs:ignore
-					}
-					if ( isset( $_GET['running_id'] ) ) {// phpcs:ignore
-						$subscription->update_meta_data( 'running_id', wc_clean( wp_unslash( $_GET['running_id'] ) ) );// phpcs:ignore
-					}
-					if ( isset( $_GET['payment_id'] ) ) {// phpcs:ignore
-						$subscription->update_meta_data( 'payment_id', wc_clean( wp_unslash( $_GET['payment_id'] ) ) );// phpcs:ignore
-					}
-					if ( isset( $_GET['trading_id'] ) ) {// phpcs:ignore
-						$order->update_meta_data( 'trading_id', wc_clean( wp_unslash( $_GET['trading_id'] ) ) );// phpcs:ignore
-					}
+		WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
+	}
+
+	/**
+	 * What a paid carrier payment looks like in an inquiry response.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array
+	 */
+	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
+		return array(
+			'payment_type' => 6,
+			// Authority OK, authority complete, sales completed, capture completed.
+			'statuses'     => array( '20', '21', '40', '44' ),
+		);
+	}
+
+	/**
+	 * Move the order forward after its payment was confirmed at Paygent.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment. See WC_Paygent_Payment_Verifier.
+	 * @return void
+	 */
+	public function complete_verified_payment( $order, $payment ) {
+		if ( '' !== $payment['payment_id'] ) {
+			$order->update_meta_data( 'payment_id', $payment['payment_id'] );
+			// payment_complete() does not store it when a payment notice already
+			// moved the order to processing.
+			$order->set_transaction_id( $payment['payment_id'] );
+		}
+		if ( '' !== $payment['running_id'] ) {
+			// Saved first: completing the order can send the sale (121) of the contract.
+			$order->update_meta_data( 'running_id', $payment['running_id'] );
+			$order->update_meta_data( 'trading_id', $payment['trading_id'] );
+		}
+		$order->payment_complete( $payment['payment_id'] );
+		if ( 'yes' === $this->update_status ) {
+			$order->update_status( 'completed' );
+		} else {
+			$order->update_status( 'processing' );
+		}
+		$order->save();
+		if ( function_exists( 'wcs_order_contains_subscription' ) && wcs_order_contains_subscription( $order ) ) {
+			$subscription_parent = wcs_get_subscriptions_for_order( $order );
+			$keys                = array_keys( $subscription_parent );
+			$subscription        = wcs_get_subscription( $keys[0] );
+			// Set next payment date to first of next month with random time between 12:00:00 and 23:59:59.
+			$dates['next_payment'] = $this->calculate_next_payment_date();
+			$subscription->update_dates( $dates );
+			if ( '' !== $payment['running_id'] ) {
+				$subscription->update_meta_data( 'trading_id', $payment['trading_id'] );
+				$subscription->update_meta_data( 'running_id', $payment['running_id'] );
+				if ( '' !== $payment['payment_id'] ) {
+					$subscription->update_meta_data( 'payment_id', $payment['payment_id'] );
 				}
-				$subscription->save_meta_data();
-				$subscription->save();
 			}
-			$order->save_meta_data();
+			$subscription->save_meta_data();
+			$subscription->save();
 		}
 	}
 

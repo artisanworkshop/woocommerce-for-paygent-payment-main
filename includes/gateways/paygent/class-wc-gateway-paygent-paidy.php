@@ -562,19 +562,44 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	}
 
 	/**
-	 * Update Sale from Auth to Paidy System
+	 * Verify the payment when the customer returns from Paidy.
 	 *
 	 * @param string $order_id Order ID.
-	 * @return mixed
+	 * @return void
 	 */
 	public function jp4wc_order_paidy_status_completed( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$current_status = $order->get_status();
-		if ( 'pending' === $current_status && isset( $_GET['transaction_id'] ) ) {// phpcs:ignore
-			// Reduce stock levels.
-			wc_reduce_stock_levels( $order_id );
-			$order->payment_complete( $_GET['transaction_id'] );// phpcs:ignore
-		}
+		WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
+	}
+
+	/**
+	 * What a paid Paidy payment looks like in an inquiry response.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array
+	 */
+	public function get_payment_verification_rule( $order ) {
+		return array(
+			'payment_type' => 22,
+			// Authority OK. The sale is sent when the order is completed.
+			'statuses'     => array( '20' ),
+			// The order_ref given to Paidy becomes the trading ID at Paygent.
+			'trading_id'   => (string) $order->get_id(),
+		);
+	}
+
+	/**
+	 * Move the order forward after its payment was confirmed at Paygent.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment. See WC_Paygent_Payment_Verifier.
+	 * @return void
+	 */
+	public function complete_verified_payment( $order, $payment ) {
+		// The transaction ID of Paidy orders is the ID that Paidy assigned.
+		$order->update_meta_data( '_paygent_payment_id', $payment['payment_id'] );
+		// Reduce stock levels.
+		wc_reduce_stock_levels( $order->get_id() );
+		$order->payment_complete( wc_clean( $payment['inquiry']['paidy_payment_id'] ?? '' ) );
 	}
 
 	/**
