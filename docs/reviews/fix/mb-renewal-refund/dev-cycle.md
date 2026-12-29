@@ -5,8 +5,8 @@
 - 開始: 2026-12-29
 - PR: #64 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/64
 - 122 対応の issue: #63
-- 現在のステップ: 6（ゲート G3・レビュー待ち）
-- Copilot: 依頼 3 回 / 未収束
+- 現在のステップ: 8（完了）
+- Copilot: 依頼 3 回 / 上限（G3 の新規 2 件は保留）
 - Codex: 依頼 1 回 / 収束（G1 で新規指摘なし）
 
 ## 承認された判断（2026-12-29 ユーザー）
@@ -24,6 +24,8 @@
 | 2026-12-29 | 4 | push（f8b2fd2、T=2026-12-29T01:28:31Z）、PR #64 作成、#63 起票 |
 | 2026-12-29 | 7 | G1: CI green。Codex 0 件（収束）、Copilot 1 件（保留。#57 の既知の項目） |
 | 2026-12-29 | 7 | G2: CI green。Copilot 1 件（ユーザーに確認して修正、1ff93a5）。unit 183 件・integration 113 件 green |
+| 2026-12-29 | 7 | G3: CI green。Copilot 2 件（どちらも Low で保留）。依頼の上限に達した |
+| 2026-12-29 | 8 | 最終報告 |
 
 ## 見た目・実物での確認（1ff93a5 で測り直し）
 環境: 使い捨ての wp-env（WP 7.2 / WC 11.4.1 / WooCommerce Subscriptions 9.5.1 / HPOS）。Paygent への通信は偽の応答に差し替え、送ろうとした電文を記録した。
