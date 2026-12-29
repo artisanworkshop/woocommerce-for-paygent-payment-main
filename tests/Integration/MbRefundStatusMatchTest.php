@@ -309,6 +309,22 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertSame( '48325776', $this->fake_request->sent[1]['data']['payment_id'] );
 	}
 
+	public function test_refund_of_one_time_order_without_owner_record_sends_cancel_telegram(): void {
+		// An order applied for by 3.0.1 or older whose customer never came back
+		// has neither a transaction ID nor an owner. Only renewals inherit
+		// another order's trading ID, so this one stays refundable.
+		$trading_id = 'wcpg' . $this->order->get_id();
+		$this->make_renewal_order( $trading_id );
+		$this->order->delete_meta_data( '_subscription_renewal' );
+		$this->order->save();
+
+		$result = $this->gateway->process_refund( $this->order->get_id(), $this->order->get_total() );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
 	/**
 	 * Run the au application sent on the way back from the au ID check. It ends
 	 * with a redirect and exit, so the redirect is turned into an exception.
