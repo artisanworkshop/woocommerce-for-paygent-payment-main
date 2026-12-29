@@ -71,6 +71,7 @@ class PaidyRefundTest extends TestCase {
 				array(
 					'342',
 					array(
+						'payment_id' => '',
 						'trading_id' => (string) $this->order->get_id(),
 						'amount'     => '300',
 					),
@@ -97,8 +98,28 @@ class PaidyRefundTest extends TestCase {
 
 		$this->assertTrue( $this->refund( $status, $amount ) );
 
-		$this->assertSame( array( array( $telegram_kind, array( 'trading_id' => (string) $this->order->get_id() ) ) ), $this->request->sent );
+		$ids = array(
+			'payment_id' => '',
+			'trading_id' => (string) $this->order->get_id(),
+		);
+		$this->assertSame( array( array( $telegram_kind, $ids ) ), $this->request->sent );
 		$this->assertSame( '', wc_get_order( $this->order->get_id() )->get_meta( '_paygent_payment_id' ) );
+	}
+
+	/**
+	 * @dataProvider full_refunds
+	 */
+	public function test_full_refund_names_the_confirmed_payment( string $status, ?string $amount, string $telegram_kind ): void {
+		$this->order->update_meta_data( '_paygent_payment_id', '5001' );
+		$this->order->save();
+
+		$this->assertTrue( $this->refund( $status, $amount ) );
+
+		$ids = array(
+			'payment_id' => '5001',
+			'trading_id' => '',
+		);
+		$this->assertSame( array( array( $telegram_kind, $ids ) ), $this->request->sent );
 	}
 
 	/**
@@ -113,16 +134,16 @@ class PaidyRefundTest extends TestCase {
 
 		$this->assertSame(
 			array(
-				'trading_id' => '',
 				'payment_id' => '5002',
+				'trading_id' => '',
 				'amount'     => '200',
 			),
 			$this->request->sent[1][1]
 		);
 		$this->assertSame(
 			array(
-				'trading_id' => '',
 				'payment_id' => '5003',
+				'trading_id' => '',
 				'amount'     => '500',
 			),
 			$this->request->sent[2][1]
@@ -176,7 +197,8 @@ class PaidyRefundTest extends TestCase {
 		remove_filter( 'wc_get_price_decimals', $two_decimals );
 
 		$this->assertTrue( $result );
-		$this->assertSame( array( array( '342', array( 'trading_id' => (string) $this->order->get_id() ) ) ), $this->request->sent );
+		$this->assertSame( array( '342' ), array_column( $this->request->sent, 0 ) );
+		$this->assertArrayNotHasKey( 'amount', $this->request->sent[0][1] );
 	}
 
 	/**

@@ -1100,6 +1100,31 @@ class ReturnVerificationTest extends TestCase {
 		$this->assertStringContainsString( 'Success this order set to sale', $this->notes( $order ) );
 	}
 
+	/**
+	 * The customer comes back, the store completes the order and refunds it twice.
+	 */
+	public function test_paidy_payment_is_named_the_same_way_from_the_return_to_the_refunds(): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy' );
+		$this->apply( $order, '5001', '20', array( 'paidy_payment_id' => 'pay_1' ) );
+		$this->visit( $gateway, $order );
+		$this->reload( $order )->update_status( 'completed' );
+
+		$this->paygent->sent             = array();
+		$this->paygent->responses['342'] = array(
+			'result'       => '0',
+			'result_array' => array( array( 'payment_id' => '5002' ) ),
+		);
+		$this->assertTrue( $gateway->process_refund( $order->get_id(), '300' ) );
+		$this->assertTrue( $gateway->process_refund( $order->get_id(), '700' ) );
+
+		$this->assertSame( array( '342', '342' ), $this->paygent->kinds() );
+		$this->assertSame( array( '5001', '5002' ), array_column( array_column( $this->paygent->sent, 'data' ), 'payment_id' ) );
+		$this->assertSame( array( '', '' ), array_column( array_column( $this->paygent->sent, 'data' ), 'trading_id' ) );
+		$this->assertSame( array( '300', '700' ), array_column( array_column( $this->paygent->sent, 'data' ), 'amount' ) );
+		$this->assertSame( 'pay_1', $this->reload( $order )->get_transaction_id() );
+	}
+
 	public function test_processing_paidy_order_with_a_transaction_id_is_left_alone(): void {
 		$gateway = $this->gateway( 'paygent_paidy' );
 		$order   = $this->order( 'paygent_paidy' );

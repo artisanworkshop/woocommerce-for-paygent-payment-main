@@ -619,22 +619,12 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 * @return  boolean True or false based on success, or a WP_Error object
 	 */
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
-		$send_data  = array();
 		$order      = wc_get_order( $order_id );
 		$is_partial = is_numeric( $amount ) && (float) $amount !== (float) $order->get_total();
 		if ( $is_partial && ( (float) $amount < 1 || floor( (float) $amount ) !== (float) $amount ) ) {
 			return new WP_Error( 'paygent_refund_error', __( 'Paidy refunds must be a whole number of yen, 1 or more. Nothing was sent to Paygent.', 'woocommerce-for-paygent-payment-main' ) );
 		}
-		// After a partial refund, Paygent holds the rest as a new payment with the
-		// same trading ID, so only its payment ID identifies it.
-		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
-		if ( '' !== $payment_id ) {
-			$send_data['trading_id'] = '';
-			$send_data['payment_id'] = $payment_id;
-		} else {
-			// Set Order ID for Paygent.
-			$send_data['trading_id'] = $order_id;
-		}
+		$send_data = $this->get_payment_ids( $order );
 
 		if ( $order->get_status() === 'processing' ) {// Processing to cancel.
 			if ( $is_partial ) {
@@ -693,7 +683,9 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 * Get the IDs that name the payment of an order at Paygent.
 	 *
 	 * The transaction ID of Paidy orders is the ID that Paidy assigned, which
-	 * Paygent does not accept as a payment ID.
+	 * Paygent does not accept as a payment ID. After a partial refund, Paygent
+	 * holds the rest as a new payment with the same trading ID, so only its
+	 * payment ID identifies it.
 	 *
 	 * @param WC_Order $order Order object.
 	 * @return array payment_id and trading_id. One of them is empty.
