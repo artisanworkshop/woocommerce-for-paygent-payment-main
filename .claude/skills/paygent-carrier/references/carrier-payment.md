@@ -7,7 +7,7 @@
 ```
 process_payment() → 申込（100）→ OpenID取得（104、d払い/auは事前取得）
 → redirect_url または redirect_html でキャリア認証ページへ
-→ コールバック → woocommerce_thankyou_ → 結果確認
+→ 戻り → woocommerce_thankyou_ → 094（継続課金は 125）で照会し、確かめられたときだけ注文を進める
 ```
 
 ## process_payment() の核心

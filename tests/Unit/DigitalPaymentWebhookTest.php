@@ -19,6 +19,7 @@ class DigitalPaymentWebhookTest extends TestCase {
 		Functions\when( 'get_option' )->justReturn( '' );
 		Functions\when( 'register_rest_route' )->justReturn( true );
 
+		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php';
 		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-paygent-endpoint.php';
 
 		$this->endpoint = new \WC_Paygent_Endpoint();
@@ -44,13 +45,22 @@ class DigitalPaymentWebhookTest extends TestCase {
 	 */
 	public function test_paidy_webhook_maps_payment_status( string $payment_status, string $expected ): void {
 		$order = $this->make_order();
+		$order->shouldReceive( 'get_payment_method' )->andReturn( 'paygent_paidy' );
+		$order->shouldReceive( 'get_total' )->andReturn( '1000.00' );
+		$order->shouldReceive( 'get_meta' )->with( '_paygent_payment_order_id' )->andReturn( '' );
 		if ( 'not_set' === $expected ) {
 			$order->shouldNotReceive( 'update_status' );
 		} else {
 			$order->shouldReceive( 'update_status' )->once()->with( $expected, Mockery::any() );
 		}
 
-		$this->endpoint->paygent_paidy_webhook( $order, array( 'payment_status' => $payment_status ) );
+		$this->endpoint->paygent_paidy_webhook(
+			$order,
+			array(
+				'payment_status' => $payment_status,
+				'payment_amount' => '1000',
+			)
+		);
 	}
 
 	public static function paidy_status_provider(): array {

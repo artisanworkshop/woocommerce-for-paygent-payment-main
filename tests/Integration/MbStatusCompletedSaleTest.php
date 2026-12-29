@@ -86,9 +86,12 @@ class MbStatusCompletedSaleTest extends TestCase {
 			'Precondition: MB gateway must not define paymentaction.'
 		);
 
+		$this->fake_request->site_id = '2';
+
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
 
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ), 'Status is checked first, then the sale telegram is sent.' );
+		$this->assertSame( '2', $this->fake_request->sent[1]['data']['site_id'] );
 		$this->assertSame( '48325757', $this->fake_request->sent[1]['data']['payment_id'] );
 		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
 
@@ -210,31 +213,6 @@ class MbStatusCompletedSaleTest extends TestCase {
 		$this->assertTrue( $reloaded->has_status( 'pending' ), 'A failed subscription sale must not change the order status.' );
 		$notes = wc_get_order_notes( array( 'order_id' => $this->order->get_id() ) );
 		$this->assertStringContainsString( 'subscription sale', $notes[0]->content );
-	}
-
-	public function test_failed_paidy_capture_retry_falls_back_to_status_check(): void {
-		$paidy_like = new class() {
-			/** @var string */
-			public $id = 'paygent_paidy';
-			/** @var string */
-			public $test_mode = 'yes';
-			/** @var string */
-			public $debug = 'no';
-		};
-		$this->order->set_payment_method( 'paygent_paidy' );
-		$this->order->save();
-
-		$this->fake_request->responses['341'] = array( 'result' => '1', 'responseCode' => 'P004' );
-		$this->fake_request->responses['094'] = array(
-			'result'       => '0',
-			'result_array' => array( array( 'payment_status' => '20' ) ),
-		);
-
-		$this->fake_request->order_paygent_status_completed( $this->order->get_id(), '341', $paidy_like );
-
-		$this->assertSame( array( '094', '341', '341', '094' ), array_column( $this->fake_request->sent, 'kind' ), 'Pre-check, capture, Paidy retry, then the failure re-check.' );
-		$reloaded = wc_get_order( $this->order->get_id() );
-		$this->assertTrue( $reloaded->has_status( 'on-hold' ), 'An uncaptured Paidy payment must not stay completed after both attempts fail.' );
 	}
 
 	public function test_completed_skips_sale_telegram_when_paymentaction_is_sale(): void {

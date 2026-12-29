@@ -47,13 +47,13 @@ public function paypay_redirect_order( $order_id ) {
 add_action( 'woocommerce_thankyou_' . $this->id, array( $this, 'paygent_paypay_thankyou' ), 10, 1 );
 
 public function paygent_paypay_thankyou( $order_id ) {
-    // telegram_kind '094' で決済ステータス照会
-    $status = $this->paygent_request->paygent_get_payment_status( $order, $this );
-    if ( $status && in_array( $status['payment_status'], array( '20', '30' ) ) ) {
-        $order->payment_complete();
-    }
+    WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
 }
 ```
+
+戻り URL の値は信じない。`WC_Paygent_Payment_Verifier` が 094 で照会し、決済種別・取引 ID・金額・ステータスが
+申込の記録と合ったときだけ `complete_verified_payment()` を呼ぶ。支払い済みと見なすステータスは
+`get_payment_verification_rule()` に書く（PayPay・楽天ペイ 20/40、Paidy 20）。
 
 ## Paidy フロー（telegram `340`/`341`/`342`）
 

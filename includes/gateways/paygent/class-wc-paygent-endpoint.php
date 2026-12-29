@@ -566,32 +566,44 @@ class WC_Paygent_Endpoint {
 	 * @param array  $get_array Paygent response.
 	 */
 	public function paygent_paidy_webhook( $order, $get_array ) {
-		if ( isset( $get_array['payment_status'] ) ) {
-			switch ( $get_array['payment_status'] ) {
-				case '20':// Authority OK.
-					$this->paygent_update_status_webhook( $order, 'processing' );
-					break;
-				case '30':// Requesting sales.
-					$this->paygent_update_status_webhook( $order, 'processing' );
-					break;
-				case '31':// The authority is being canceled.
-					$this->paygent_update_status_webhook( $order, 'cancelled' );
-					break;
-				case '32':// Approval revoked.
-					$this->paygent_update_status_webhook( $order, 'cancelled' );
-					break;
-				case '33':// Authorization expired.
-					$this->paygent_update_status_webhook( $order, 'cancelled' );
-					break;
-				case '40':// Cleared.
-					$this->paygent_update_status_webhook( $order, 'completed' );
-					break;
-				case '41':// Cleared (no change more).
-					$this->paygent_update_status_webhook( $order, 'not_set' );
-					break;
-			}
+		$statuses = array(
+			'20' => 'processing', // Authority OK.
+			'30' => 'processing', // Requesting sales.
+			'31' => 'cancelled', // The authority is being canceled.
+			'32' => 'cancelled', // Approval revoked.
+			'33' => 'cancelled', // Authorization expired.
+			'40' => 'completed', // Cleared.
+		);
+		$status   = $statuses[ $get_array['payment_status'] ?? '' ] ?? '';
+		// A notice that changes nothing is not checked: after a partial refund,
+		// Paygent sends one with the remaining amount.
+		if ( '' === $status || $order->get_status() === $status ) {
+			return;
 		}
+
+		// The amount and the order number are handed to Paidy in the browser, so
+		// an accepted payment does not have to be the payment of this order.
+		$mismatch   = '';
+		$payment_id = WC_Paygent_Payment_Verifier::get_confirmed_payment_id( $order );
+		if ( 'paygent_paidy' !== $order->get_payment_method() ) {
+			$mismatch = 'payment_method';
+		} elseif ( '' !== $payment_id && 'processing' !== $status && (string) ( $get_array['payment_id'] ?? '' ) !== $payment_id ) {
+			// Only the confirmed payment completes or cancels the order.
+			$mismatch = 'payment_id';
+		} elseif ( 'cancelled' === $status && '' !== $payment_id ) {
+			// Its end counts, whatever the order total is by now.
+			$mismatch = '';
+		} elseif ( ! WC_Paygent_Payment_Verifier::is_same_amount( $get_array['payment_amount'] ?? '', $order->get_total() ) ) {
+			$mismatch = 'payment_amount';
+		}
+		if ( '' !== $mismatch ) {
+			// translators: %s: field name.
+			$order->add_order_note( sprintf( __( 'A payment notice from Paygent does not match this order (%s). The order status was left unchanged. Please check the payment on the Paygent admin site.', 'woocommerce-for-paygent-payment-main' ), $mismatch ) );
+			return;
+		}
+		$this->paygent_update_status_webhook( $order, $status );
 	}
+
 
 	/**
 	 * Paygent PayPay response.

@@ -251,6 +251,8 @@ class WC_Gateway_Paygent_BN extends WC_Payment_Gateway {
 			// Success.
 			$order->add_meta_data( '_paygent_bn_asp_url', $response['result_array'][0]['asp_url'] );
 			$order->add_meta_data( '_paygent_order_id', $send_data['trading_id'], true );
+			// Paygent assigns the payment ID later, when the customer selects a bank.
+			WC_Paygent_Payment_Verifier::record_application( $order, $telegram_kind, $send_data['trading_id'], $send_data['amount'], array() );
 			// Mark as on-hold (we're awaiting the payment).
 			$order->update_status( 'on-hold', __( 'Awaiting Bank Net payment ASP', 'woocommerce-for-paygent-payment-main' ) );
 
@@ -266,24 +268,43 @@ class WC_Gateway_Paygent_BN extends WC_Payment_Gateway {
 	}
 
 	/**
-	 * Pay Form for thank you page
+	 * Verify the payment when the customer returns from the bank selection page.
 	 *
 	 * @param  int $order_id Order ID.
 	 */
 	public function thankyou_payment_form( $order_id ) {
-		$order          = wc_get_order( $order_id );
-		$status         = $order->get_status();
-		$payment_method = $order->get_payment_method();
-		if ( $payment_method === $this->id ) {
-			if ( 'on-hold' === $status && isset( $_POST['payment_id'] ) ) {// phpcs:ignore
-				wc_reduce_stock_levels( $order_id );
-				$order->payment_complete( $_POST['payment_id'] );// phpcs:ignore
-			} else {
-				$order->set_status( 'failed', __( 'Failed at Paygent system for Bank Net Payment ASP.', 'woocommerce-for-paygent-payment-main' ) );
-				$order->save();
-				echo esc_html__( 'This payment is failed.', 'woocommerce-for-paygent-payment-main' );
-			}
-		}
+		WC_Paygent_Payment_Verifier::handle_return( $this, $order_id );
+	}
+
+	/**
+	 * What a paid Bank Net payment looks like in an inquiry response.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return array
+	 */
+	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
+		return array(
+			'payment_type'   => 5,
+			'telegram_kinds' => array( '060' ),
+			// Sales completed.
+			'statuses'       => array( '40' ),
+		);
+	}
+
+	/**
+	 * Move the order forward after its payment was confirmed at Paygent.
+	 *
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment. See WC_Paygent_Payment_Verifier.
+	 * @return void
+	 */
+	public function complete_verified_payment( $order, $payment ) {
+		wc_reduce_stock_levels( $order->get_id() );
+		// payment_complete() does not store it when a payment notice already moved
+		// the order to processing.
+		$order->set_transaction_id( $payment['payment_id'] );
+		$order->payment_complete( $payment['payment_id'] );
+		$order->save();
 	}
 
 	/**

@@ -166,7 +166,6 @@ class WC_Gateway_Paygent_MCCC extends WC_Payment_Gateway {
 		add_action( 'woocommerce_update_options_payment_gateways_' . $this->id, array( $this, 'process_admin_options' ) );
 
 		if ( 'yes' === $this->enabled ) {
-			add_action( 'woocommerce_thankyou_' . $this->id, array( $this, 'tds_status_change' ) );
 			add_action( 'wp_enqueue_scripts', array( $this, 'add_paygent_mccc_token_scripts' ) );
 			add_filter( 'woocommerce_thankyou_order_received_text', array( $this, 'woocommerce_thankyou_order_received_td' ), 10, 2 );
 		}
@@ -174,7 +173,6 @@ class WC_Gateway_Paygent_MCCC extends WC_Payment_Gateway {
 		if ( 'yes' === $this->tds2_check ) {
 			add_action( 'password_reset', array( $this, 'jp4wc_password_update' ), 10 );
 			add_action( 'woocommerce_receipt_' . $this->id, array( $this, 'paygent_3ds2_redirect_order' ) );// Payment page.
-			add_action( 'woocommerce_thankyou_' . $this->id, array( $this, 'tds2_status_change' ) );
 		}
 
 		add_action( 'woocommerce_payment_token_deleted', array( $this, 'paygent_mccc_delete_card' ), 10, 2 );
@@ -498,67 +496,6 @@ class WC_Gateway_Paygent_MCCC extends WC_Payment_Gateway {
 	}
 
 	/**
-	 * Get 3D Secure Payment Status && update Woo Order Status
-	 *
-	 * @param  int $order_id Order ID.
-	 */
-	public function tds_status_change( $order_id ) {
-		$order            = wc_get_order( $order_id );
-		$payment_method   = $order->get_payment_method();
-		$paygent_order_id = $order->get_meta( '_paygent_order_id' );
-		$prefix_order     = get_option( 'wc-paygent-prefix_order' );
-		$tradind_id       = '';
-		if ( isset( $_GET['trading_id'] ) ) {// phpcs:ignore
-			$tradind_id = wc_clean( wp_unslash( $_GET['trading_id'] ) );// phpcs:ignore
-			if ( $paygent_order_id ) {
-				// The trading_id actually sent to Paygent is stored in the meta,
-				// so verify against it directly regardless of the prefix setting.
-				$base_order_id = ( $tradind_id === $paygent_order_id ) ? $order_id : '';
-			} elseif ( $prefix_order ) {
-				$base_order_id = substr( $tradind_id, strlen( $prefix_order ) );
-			} else {
-				$base_order_id = substr( $tradind_id, 3 );
-			}
-		} else {
-			$base_order_id = '';
-		}
-
-		if ( isset( $tradind_id  ) && $payment_method === $this->id && $order_id == $base_order_id && isset( $_GET['result'] ) && '0' === $_GET['result'] ) {// phpcs:ignore
-			// set transaction id for Paygent Order Number.
-			$order->set_transaction_id( wc_clean( wp_unslash( $_GET['payment_id'] ) ) );// phpcs:ignore
-			// Mark as processing (payment complete).
-			$order->update_status( 'processing', __( '3D Secure payment was complete.', 'woocommerce-for-paygent-payment-main' ) );
-			// Reduce stock levels.
-			wc_reduce_stock_levels( $order_id );
-
-			// Sale payment action.
-			if ( isset( $this->paymentaction ) && 'sale' === $this->paymentaction ) {
-				$telegram_kind           = '182';
-				$send_data['trading_id'] = $tradind_id;
-				if ( '1' !== $this->paygent_request->site_id ) {
-					$send_data['site_id'] = $this->paygent_request->site_id;
-				}
-				$response_sale = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
-				if ( '0' !== $response_sale['result'] ) {
-					$this->paygent_request->error_response( $response_sale, $order );
-				}
-			}
-			return;
-			} elseif ( isset( $_GET['result'] ) && '1' === $_GET['result'] && $order->get_payment_method() === $this->id ) {// phpcs:ignore
-			// set transaction id for Paygent Order Number.
-			if ( isset( $_GET['payment_id'] ) ) {// phpcs:ignore
-				$order->set_transaction_id( wc_clean( wp_unslash( $_GET['payment_id'] ) ) );// phpcs:ignore
-			}
-			// Mark as failed (payment failed).
-			if ( isset( $_GET['response_code'] ) ) {// phpcs:ignore
-				$response_code   = wc_clean( wp_unslash( $_GET['response_code'] ) );// phpcs:ignore
-				$response_detail = wc_clean( wp_unslash( urldecode( $_GET['response_detail'] ?? '' ) ) );// phpcs:ignore
-				$order->update_status( 'failed', __( 'Error at 3D Secure.', 'woocommerce-for-paygent-payment-main' ) . $response_code . ':' . $response_detail );
-			}
-		}
-	}
-
-	/**
 	 * Include jQuery and our scripts
 	 */
 	public function add_paygent_mccc_token_scripts() {
@@ -691,33 +628,6 @@ class WC_Gateway_Paygent_MCCC extends WC_Payment_Gateway {
 	 */
 	public function jp4wc_password_update( $user ) {
 		update_user_meta( $user->ID, 'jp4wc_password_update', time() );
-	}
-
-	/**
-	 * Get 3D Secure 2.0 Payment Status && update Woo Order Status
-	 *
-	 * @param  int $order_id Order ID.
-	 */
-	public function tds2_status_change( $order_id ) {
-		$order = wc_get_order( $order_id );
-		if ( $order->get_payment_method() === $this->id && isset( $_GET['3ds_auth_id'] ) ) {// phpcs:ignore
-			$tds_auth_id = wc_clean( wp_unslash( $_GET['3ds_auth_id'] ) );// phpcs:ignore
-			if ( $tds_auth_id === $order->get_meta( '_3ds_auth_id' ) && ! empty( $_GET['result'] ) && '0' === $_GET['result'] ) {// phpcs:ignore
-				try {
-					$order->set_transaction_id( $tds_auth_id );
-				} catch ( WC_Data_Exception $e ) {
-					$order->add_order_note( 'fail to set transaction id.' );
-				}
-				$order->save();
-				$order->update_status( 'processing', 'Complete 3D Secure 2.0' );
-			} else {
-				if ( isset( $_GET['3dsecure_requestor_error_code'] ) && isset( $_GET['3dsecure_server_error_code'] ) ) {// phpcs:ignore
-					$order->add_order_note( 'requestor_error_code:' . wc_clean( wp_unslash( $_GET['3dsecure_requestor_error_code'] ) ) . '|Server_error_code:' . wc_clean( wp_unslash( $_GET['3dsecure_server_error_code'] ) ) ); // phpcs:ignore
-				}
-				wc_increase_stock_levels( $order_id );
-				$order->update_status( 'cancelled', 'Failed 3D Secure 2.0' );
-			}
-		}
 	}
 
 	/**

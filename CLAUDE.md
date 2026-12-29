@@ -2,7 +2,7 @@
 
 ## プロジェクト概要
 
-Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.1）。
+Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.2）。
 日本国内の主要決済手段（クレジットカード、コンビニ、キャリア決済、QRコード等）をサポート。
 
 ## 技術スタック・要件
@@ -57,6 +57,7 @@ woocommerce-for-paygent-payment-main/
 │   ├── class-wc-paygent-endpoint.php          ← REST API Webhook
 │   └── includes/
 │       ├── class-wc-gateway-paygent-request.php ← コアAPIクライアント
+│       ├── class-wc-paygent-payment-verifier.php ← 顧客が戻ったときの支払いの照会
 │       └── block/                              ← Block Checkout統合クラス（全9決済対応）
 │
 ├── src/blocks/                                ← Block Checkout用JSソース（webpack → build/）
@@ -244,6 +245,10 @@ pdftotext "2025docs/<path>.pdf" - | less
 CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set_transaction_id()`
 経由で payment_id を WooCommerce 注文の「Transaction ID」欄に保存する。注文メモには載らないため、
 ユーザー向け手順書や調査では加盟店管理者サイトを案内する前にまずこの欄を確認する。
+Paidy だけは、この欄に Paidy 側の ID（`pay_…`）が入り、Paygent の電文には使えない。Paygent の決済 ID は
+`_paygent_payment_id` メタ（照会で確かめた注文だけ）にあり、無ければ注文番号を trading_id として送る（`get_payment_ids()`）。
+このメタは Subscriptions が別の注文へコピーしうるので、必ず `WC_Paygent_Payment_Verifier::set_confirmed_payment_id()` /
+`get_confirmed_payment_id()`（注文 ID も一緒に保存して確かめる）で読み書きする。
 
 ### 返金・取消を実装するとき
 
@@ -266,6 +271,15 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
 
 ### リダイレクト型決済（MB等）の注意
 
+- 戻り URL の値（`payment_id`・`result` など）は顧客が書き換えられるので、注文を進める根拠にしない。
+  `WC_Paygent_Payment_Verifier::handle_return()` に任せる（094、継続課金は 125 で照会し、決済種別・取引 ID・金額・
+  ステータスが合ったときだけ `complete_verified_payment()` を呼ぶ）。確かめられなければ注文はそのままで、1・5・20 分後に照会し直す
+- 申込の電文が成功したら `record_application()` で送った取引 ID と金額を残す。申込の経路を足したら必ず入れる。
+  記録には注文 ID が入っていて、Subscriptions が別の注文へコピーした記録は使われない
+- Webhook が先に注文を「処理中」にすることがある。Webhook は決済 ID を保存しないので、戻りの照会で補っている
+- Paidy の金額と注文番号はブラウザーで渡すので、入金の通知（`paygent_paidy_webhook()`）でも、決済手段と金額が注文と合うときだけ進める
+- 商品の配送が要らない注文は「処理中」になっても WooCommerce が支払日を入れない。支払い済みかどうかを
+  `date_paid` で見る処理があるので、支払いを確かめたら自分で入れる
 - 外部認証へ出る決済は申込成功時に `$order->set_cart_hash( '' )`
   でStore API/クラシックのドラフト再利用を外す（payment_method
   上書き防止）。申込失敗でカートへ戻すときは現カートから復元する

@@ -253,12 +253,15 @@ class WC_Gateway_Paygent_Request {
 		// explicitly charged at purchase time (paymentaction === 'sale').
 		$paymentaction = $payment->paymentaction ?? '';
 		if ( 'sale' !== $paymentaction && $order_payment_method === $payment->id ) {
-			$send_data['payment_id'] = $order->get_transaction_id();
-			// A trading_id rebuilt from the current prefix option can mismatch the
-			// one sent on application, so it must go through the shared resolver.
-			$send_data['trading_id'] = $this->get_paygent_trading_id( $order, ! empty( $send_data['payment_id'] ) );
-			// Set Site ID.
-			if ( '1' !== $this->site_id ) {
+			// Paidy passes its own IDs, because its transaction ID is not the one of Paygent.
+			if ( ! isset( $send_data['payment_id'], $send_data['trading_id'] ) ) {
+				$send_data['payment_id'] = $order->get_transaction_id();
+				// A trading_id rebuilt from the current prefix option can mismatch the
+				// one sent on application, so it must go through the shared resolver.
+				$send_data['trading_id'] = $this->get_paygent_trading_id( $order, ! empty( $send_data['payment_id'] ) );
+			}
+			// Set Site ID. Paidy payments cannot have one.
+			if ( '1' !== $this->site_id && '341' !== $telegram_kind ) {
 				$send_data['site_id'] = $this->site_id;
 			}
 			// A completion may run after Paygent already captured the payment or
@@ -285,22 +288,16 @@ class WC_Gateway_Paygent_Request {
 					);
 					return;
 				}
+				$mismatch = is_callable( array( $payment, 'find_sale_mismatch' ) ) ? $payment->find_sale_mismatch( $order, $inquiry['result_array'][0] ) : '';
+				if ( '' !== $mismatch ) {
+					// translators: %s: field name.
+					$order->update_status( 'on-hold', sprintf( __( 'The capture request was not sent because the payment at Paygent does not match this order (%s), so the order was moved back to on-hold. Please check the payment on the Paygent admin site.', 'woocommerce-for-paygent-payment-main' ), $mismatch ) );
+					return;
+				}
 			}
 			$response = $this->send_paygent_request( $payment->test_mode, $order, $telegram_kind, $send_data, $payment->debug );
 			if ( '0' === $response['result'] ) {
 				$order->add_order_note( __( 'Success this order set to sale at Paygent.', 'woocommerce-for-paygent-payment-main' ) );
-			} elseif ( 'paygent_paidy' === $order_payment_method ) {
-				// Paidy Payment: retry with the raw order ID as trading_id, but keep
-				// the resolved identifiers for the failure re-check below.
-				$retry_send_data               = $send_data;
-				$retry_send_data['trading_id'] = $order_id;
-				$response_again                = $this->send_paygent_request( $payment->test_mode, $order, $telegram_kind, $retry_send_data, $payment->debug );
-				if ( '0' === $response_again['result'] ) {
-					$order->add_order_note( __( 'Success this order set to sale at Paygent.', 'woocommerce-for-paygent-payment-main' ) );
-				} else {
-					$order->add_order_note( __( 'Failed this order set to sale at Paygent.', 'woocommerce-for-paygent-payment-main' ) );
-					$this->handle_failed_capture_on_completion( $order, $payment, $send_data, $response_again );
-				}
 			} elseif ( '121' === $telegram_kind ) {
 				// Subscription sales have their own inquiry lifecycle (125 with
 				// running_id), so the one-time-payment inquiry cannot tell whether

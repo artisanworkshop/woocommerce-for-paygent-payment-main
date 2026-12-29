@@ -3,7 +3,7 @@
  * WooCommerce Paygent Payment Gateway
  *
  * @package WooCommerce\Paygent
- * @version 3.0.1
+ * @version 3.0.2
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,7 +24,7 @@ if ( ! class_exists( 'WC_Gateway_Paygent' ) ) :
 		 *
 		 * @var string
 		 */
-		public $version = '3.0.1';
+		public $version = '3.0.2';
 
 		/**
 		 * Paygent Payment Gateways for WooCommerce Framework version.
@@ -145,6 +145,9 @@ if ( ! class_exists( 'WC_Gateway_Paygent' ) ) :
 			// load autoload.
 			require_once WC_PAYGENT_ABSPATH . 'vendor-wc/autoload.php';
 			include_once WC_PAYGENT_ABSPATH . 'includes/gateways/paygent/includes/class-wc-gateway-paygent-request.php';
+			// Verification of payments when customers return to the store.
+			require_once WC_PAYGENT_ABSPATH . 'includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php';
+			WC_Paygent_Payment_Verifier::init();
 			// Credit Card.
 			require_once WC_PAYGENT_ABSPATH . 'includes/gateways/paygent/class-wc-gateway-paygent-cc.php';
 			require_once WC_PAYGENT_ABSPATH . 'includes/gateways/paygent/class-wc-gateway-paygent-addon-cc.php';
