@@ -297,8 +297,16 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
 	}
 
-	public function test_refund_of_renewal_with_transaction_id_sends_cancel_telegram(): void {
+	public function test_refund_of_renewal_with_transaction_id_only_is_refused(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->set_transaction_id( '48325776' );
+		$this->order->save();
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_refund_of_renewal_with_own_application_and_transaction_id_sends_both(): void {
 		$this->make_renewal_order( 'wcpg' . $this->order->get_id() );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() );
 		$this->order->set_transaction_id( '48325776' );
 		$this->order->save();
 
@@ -307,6 +315,7 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertTrue( $result );
 		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
 		$this->assertSame( '48325776', $this->fake_request->sent[1]['data']['payment_id'] );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
 	}
 
 	public function test_refund_of_one_time_order_without_owner_record_sends_cancel_telegram(): void {

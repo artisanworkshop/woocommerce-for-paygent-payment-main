@@ -910,7 +910,7 @@ window.onload = send_form_submit;
 		}
 		$order = wc_get_order( $order_id );
 		if ( $order && $this->is_renewal_with_unproven_payment( $order ) ) {
-			$message = __( 'This renewal order cannot be refunded from here, because it has no record of a Paygent payment of its own. Nothing was sent to Paygent. Please cancel the payment for the renewal month on the Paygent admin site, then record the refund with the manual refund button.', 'woocommerce-for-paygent-payment-main' );
+			$message = __( 'This renewal order cannot be refunded from here, because the plugin cannot confirm which Paygent payment belongs to it. Nothing was sent to Paygent. Please cancel the payment for this renewal on the Paygent admin site, then record the refund with the manual refund button.', 'woocommerce-for-paygent-payment-main' );
 			$order->add_order_note( $message );
 			return new WP_Error( 'wc_' . $order_id . '_refund_failed', $message );
 		}
@@ -923,9 +923,11 @@ window.onload = send_form_submit;
 	 *
 	 * A refund sent for such an order would look up the _paygent_order_id that
 	 * Subscriptions copied from an earlier order and cancel that payment, which
-	 * cannot be undone. Unlike is_renewal_without_own_payment(), which decides
-	 * on captures, this never guesses from the text of the trading ID: refusing
-	 * a refund is visible and the store can still cancel on the Paygent site.
+	 * cannot be undone. The only proof is the order's own ID, stored when its
+	 * application was accepted. Unlike is_renewal_without_own_payment(), which
+	 * decides on captures, this accepts neither the text of the trading ID nor a
+	 * transaction ID: refusing a refund is visible and the store can still
+	 * cancel on the Paygent site.
 	 *
 	 * The renewal is read from the order itself, because the order and its
 	 * copied metas stay when Subscriptions is deactivated.
@@ -935,10 +937,6 @@ window.onload = send_form_submit;
 	 */
 	private function is_renewal_with_unproven_payment( $order ) {
 		if ( ! $order->get_meta( '_subscription_renewal' ) ) {
-			return false;
-		}
-		// Subscriptions never copies the transaction ID to a renewal.
-		if ( $order->get_transaction_id() ) {
 			return false;
 		}
 		return (int) $order->get_meta( '_paygent_applied_order_id' ) !== $order->get_id();
