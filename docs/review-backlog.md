@@ -16,3 +16,8 @@
 | 2026-12-27 | G1-3 | 誤検知 | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:481 | Copilot: `add_meta_data( …, true )` は引き継いだ値を置き換えないという指摘。`WC_Data::add_meta_data()` は unique のとき既存の値を消してから足すので誤り（WC 8.0.0 / 11.4.1 で確認） | 対応不要 |
 | 2026-12-27 | G3-1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1090 | 3.0.1 以前の申込で、引き継いだ番号が偶然自分の注文 ID で終わり、かつ更新注文の作成後に定期購入の値が変わっていると、親注文の決済に 101 を送り得る（親が未確定のときだけ）。直すなら親注文の `_paygent_order_id` とも比べる（PR #60） | #61 |
 | 2026-12-27 | G4-1 | 誤検知 | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:670 | Copilot: docomo の申込の経路で注文メタが保存されないという指摘。`mb_check_open_id()` の末尾の `save_meta_data()` で保存しており誤り（PR #60） | 対応不要 |
+| 2026-12-29 | R1-X1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1107 | WooCommerce Subscriptions の停止中は、完了処理の `is_renewal_without_own_payment()` が働かず、更新注文を完了にすると引き継いだ番号で 094 → 101 に進み得る（fix/mb-renewal-refund のレビュー。返金側は修正済み） | 未起票 |
+| 2026-12-29 | R1-X2 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1014 | 管理画面で定期購入から作った保留中の親注文は、引き継いだ番号で 094 を照会する（返金の電文は 122 で、102 / 103 は送らない） | 未起票 |
+| 2026-12-29 | R1-L1 | Low | includes/gateways/paygent/includes/class-wc-gateway-paygent-request.php:409 | 3.0.1 以前に au で支払った更新注文は、自分の決済 ID と引き継いだ番号の両方を 094 に送るので一致せず、理由の分からないエラーで返金できない（以前から。別の決済は取り消さない） | 未起票 |
+| 2026-12-29 | R1-L2 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:481,668 | SoftBank と docomo は 120 の申込でも `_paygent_applied_order_id` を書く。#56 で更新注文に 120 を送るようにするなら、100 のときだけ書くように直す | 未起票（#56 と一緒に） |
+| 2026-12-29 | R1-L3 | Low | tests/Integration/MbRefundStatusMatchTest.php | 親注文の返金が 122 に進むことの自動テストが無い（Subscriptions の実環境では確認済み） | 未起票 |
