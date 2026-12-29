@@ -1,0 +1,93 @@
+<?php
+
+namespace Paygent\Tests\Integration;
+
+/**
+ * Payment notices of Paidy.
+ *
+ * The amount and the order number are handed to Paidy in the browser, so a
+ * notice only counts for an order that it matches.
+ */
+class PaidyNoticeTest extends TestCase {
+
+	private function order( string $payment_method, string $status ): \WC_Order {
+		$order = new \WC_Order();
+		$order->set_payment_method( $payment_method );
+		$order->set_total( 1000 );
+		$order->set_status( $status );
+		$order->save();
+		return $order;
+	}
+
+	private function notify( \WC_Order $order, string $payment_status, ?string $amount ): \WC_Order {
+		$notice = array(
+			'payment_type'   => '22',
+			'payment_status' => $payment_status,
+			'trading_id'     => (string) $order->get_id(),
+			'payment_id'     => '5001',
+		);
+		if ( null !== $amount ) {
+			$notice['payment_amount'] = $amount;
+		}
+		( new \WC_Paygent_Endpoint() )->paygent_paidy_webhook( $order, $notice );
+		return wc_get_order( $order->get_id() );
+	}
+
+	private function mismatch_notes( \WC_Order $order ): array {
+		$notes = array_column( wc_get_order_notes( array( 'order_id' => $order->get_id() ) ), 'content' );
+		return array_values( preg_grep( '/^A payment notice from Paygent does not match this order/', $notes ) );
+	}
+
+	public static function matching_notices(): array {
+		return array(
+			'authorized'            => array( 'pending', '20', 'processing' ),
+			'sale'                  => array( 'processing', '40', 'completed' ),
+			'canceled'              => array( 'processing', '32', 'cancelled' ),
+			'authorization expired' => array( 'processing', '33', 'cancelled' ),
+		);
+	}
+
+	/**
+	 * @dataProvider matching_notices
+	 */
+	public function test_matching_notice_moves_the_order( string $status, string $payment_status, string $expected ): void {
+		$order = $this->notify( $this->order( 'paygent_paidy', $status ), $payment_status, '1000' );
+
+		$this->assertSame( $expected, $order->get_status() );
+		$this->assertSame( array(), $this->mismatch_notes( $order ) );
+	}
+
+	public static function other_notices(): array {
+		return array(
+			'smaller amount'                   => array( 'paygent_paidy', 'pending', '20', '1', 'payment_amount' ),
+			'larger amount'                    => array( 'paygent_paidy', 'pending', '20', '1001', 'payment_amount' ),
+			'no amount'                        => array( 'paygent_paidy', 'pending', '20', null, 'payment_amount' ),
+			'sale of a smaller amount'         => array( 'paygent_paidy', 'pending', '40', '1', 'payment_amount' ),
+			'expiry of a smaller payment'      => array( 'paygent_paidy', 'processing', '33', '1', 'payment_amount' ),
+			'order of another method'          => array( 'paygent_paypay', 'pending', '20', '1000', 'payment_method' ),
+			'expiry for another method\'s order' => array( 'paygent_cc', 'processing', '33', '1000', 'payment_method' ),
+		);
+	}
+
+	/**
+	 * @dataProvider other_notices
+	 */
+	public function test_notice_that_does_not_match_leaves_the_order( string $payment_method, string $status, string $payment_status, ?string $amount, string $field ): void {
+		$order = $this->notify( $this->order( $payment_method, $status ), $payment_status, $amount );
+
+		$this->assertSame( $status, $order->get_status() );
+		$notes = $this->mismatch_notes( $order );
+		$this->assertCount( 1, $notes );
+		$this->assertStringContainsString( '(' . $field . ')', $notes[0] );
+	}
+
+	/**
+	 * A partial refund creates a payment with the remaining amount.
+	 */
+	public function test_notice_after_a_partial_refund_adds_no_warning(): void {
+		$order = $this->notify( $this->order( 'paygent_paidy', 'completed' ), '40', '400' );
+
+		$this->assertSame( 'completed', $order->get_status() );
+		$this->assertSame( array(), $this->mismatch_notes( $order ) );
+	}
+}

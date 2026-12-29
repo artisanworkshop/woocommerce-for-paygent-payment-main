@@ -2385,6 +2385,12 @@ msgstr ""
 msgid "Received a %1$s status notification from Paygent, but the order status was left unchanged at %2$s. Please review the order if this is unexpected."
 msgstr ""
 
+#. translators: %s: field name.
+#: includes/gateways/paygent/class-wc-paygent-endpoint.php:594
+#, php-format
+msgid "A payment notice from Paygent does not match this order (%s). The order status was left unchanged. Please check the payment on the Paygent admin site."
+msgstr ""
+
 #: includes/gateways/paygent/class-wc-paygent-endpoint.php:665
 msgid "Apply"
 msgstr ""

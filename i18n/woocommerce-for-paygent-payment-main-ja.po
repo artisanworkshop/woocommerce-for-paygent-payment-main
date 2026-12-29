@@ -2644,6 +2644,17 @@ msgstr ""
 "ペイジェントから %1$s のステータス通知を受信しましたが、注文ステータスは "
 "%2$s のまま変更していません。想定外の場合は注文をご確認ください。"
 
+#. translators: %s: field name.
+#: includes/gateways/paygent/class-wc-paygent-endpoint.php:594
+#, php-format
+msgid ""
+"A payment notice from Paygent does not match this order (%s). The order "
+"status was left unchanged. Please check the payment on the Paygent admin "
+"site."
+msgstr ""
+"ペイジェントからの決済の通知が、この注文と一致しません（%s）。注文ステータス"
+"は変更していません。ペイジェント管理サイトで決済をご確認ください。"
+
 #: includes/gateways/paygent/class-wc-paygent-endpoint.php:665
 msgid "Apply"
 msgstr "申込済"

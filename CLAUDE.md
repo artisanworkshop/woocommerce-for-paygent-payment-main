@@ -271,6 +271,7 @@ CC/MCCC/CS/ATM/PayPay/楽天ペイ/BN/MB は `payment_complete()` または `set
 - 申込の電文が成功したら `record_application()` で送った取引 ID と金額を残す。申込の経路を足したら必ず入れる。
   記録には注文 ID が入っていて、Subscriptions が別の注文へコピーした記録は使われない
 - Webhook が先に注文を「処理中」にすることがある。Webhook は決済 ID を保存しないので、戻りの照会で補っている
+- Paidy の金額と注文番号はブラウザーで渡すので、入金の通知（`paygent_paidy_webhook()`）でも、決済手段と金額が注文と合うときだけ進める
 - 商品の配送が要らない注文は「処理中」になっても WooCommerce が支払日を入れない。支払い済みかどうかを
   `date_paid` で見る処理があるので、支払いを確かめたら自分で入れる
 - 外部認証へ出る決済は申込成功時に `$order->set_cart_hash( '' )`

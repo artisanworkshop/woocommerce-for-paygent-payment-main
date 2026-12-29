@@ -613,7 +613,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param mixed $other  Other amount.
 	 * @return bool
 	 */
-	private static function is_same_amount( $amount, $other ) {
+	public static function is_same_amount( $amount, $other ) {
 		return is_numeric( $amount ) && is_numeric( $other ) && abs( (float) $amount - (float) $other ) < 0.001;
 	}
 
