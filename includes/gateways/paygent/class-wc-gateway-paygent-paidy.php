@@ -619,12 +619,30 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 * @return  boolean True or false based on success, or a WP_Error object
 	 */
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
-		$send_data = array();
-		$order     = wc_get_order( $order_id );
-		// Set Order ID for Paygent.
-		$send_data['trading_id'] = $order_id;
+		$send_data  = array();
+		$order      = wc_get_order( $order_id );
+		$is_partial = is_numeric( $amount ) && (float) $amount !== (float) $order->get_total();
+		if ( $is_partial && ( (float) $amount < 1 || floor( (float) $amount ) !== (float) $amount ) ) {
+			return new WP_Error( 'paygent_refund_error', __( 'Paidy refunds must be a whole number of yen, 1 or more. Nothing was sent to Paygent.', 'woocommerce-for-paygent-payment-main' ) );
+		}
+		// After a partial refund, Paygent holds the rest as a new payment with the
+		// same trading ID, so only its payment ID identifies it.
+		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
+		if ( '' !== $payment_id ) {
+			$send_data['trading_id'] = '';
+			$send_data['payment_id'] = $payment_id;
+		} else {
+			// Set Order ID for Paygent.
+			$send_data['trading_id'] = $order_id;
+		}
 
 		if ( $order->get_status() === 'processing' ) {// Processing to cancel.
+			if ( $is_partial ) {
+				// Telegram 340 always cancels the whole authorization.
+				$message = __( 'Paidy can only cancel the whole amount before the sale is confirmed. Nothing was sent to Paygent. Please complete the order first, then refund a part of it.', 'woocommerce-for-paygent-payment-main' );
+				$order->add_order_note( $message );
+				return new WP_Error( 'paygent_refund_error', $message );
+			}
 			$telegram_kind = '340';
 			$response      = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
 			if ( '0' === $response['result'] ) {
@@ -636,8 +654,19 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 			}
 		} elseif ( $order->get_status() === 'completed' ) {
 			$telegram_kind = '342';
-			$response      = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
+			if ( $is_partial ) {
+				// Without the amount, Paygent refunds everything it still holds. That
+				// can be more than the rest in WooCommerce (manual refunds are not
+				// sent), so the last refund sends its amount too.
+				$send_data['amount'] = number_format( (float) $amount, 0, '', '' );
+			}
+			$response = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
 			if ( '0' === $response['result'] ) {
+				$new_payment_id = (string) ( $response['result_array'][0]['payment_id'] ?? '' );
+				if ( $is_partial && '' !== $new_payment_id ) {
+					$order->update_meta_data( '_paygent_payment_id', wc_clean( $new_payment_id ) );
+					$order->save();
+				}
 				$order->add_order_note( __( 'Success the refund for paygent.', 'woocommerce-for-paygent-payment-main' ) );
 				return true;
 			} else {
