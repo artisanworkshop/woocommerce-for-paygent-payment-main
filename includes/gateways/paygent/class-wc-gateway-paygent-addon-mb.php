@@ -67,11 +67,15 @@ class WC_Gateway_Paygent_Addon_MB extends WC_Gateway_Paygent_MB {
 	/**
 	 * Telegram kind of the application that process_payment() sends for an order.
 	 *
+	 * Renewals are left out: a new contract does not pay for them, and
+	 * process_subscription() does not accept them.
+	 *
 	 * @param int $order_id Order ID.
 	 * @return string
 	 */
 	protected function get_application_telegram_kind( $order_id ) {
-		return $this->is_subscription( $order_id ) ? '120' : parent::get_application_telegram_kind( $order_id );
+		$is_recurring = function_exists( 'wcs_order_contains_subscription' ) && ( wcs_order_contains_subscription( $order_id ) || wcs_is_subscription( $order_id ) );
+		return $is_recurring ? '120' : parent::get_application_telegram_kind( $order_id );
 	}
 
 	/**

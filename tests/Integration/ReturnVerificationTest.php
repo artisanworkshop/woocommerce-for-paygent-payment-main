@@ -449,15 +449,17 @@ class ReturnVerificationTest extends TestCase {
 		$one_time  = array( 'payment_id' => '5001' );
 		$recurring = array( 'running_id' => '777' );
 		return array(
-			'docomo one-time'                   => array( 'docomo', false, '100', '100', $one_time ),
-			'docomo recurring'                  => array( 'docomo', true, '120', '120', $recurring ),
-			'au one-time'                       => array( 'au', false, '100', '100', $one_time ),
-			'au recurring'                      => array( 'au', true, '120', '120', $recurring ),
-			'docomo one-time, URL changed'      => array( 'docomo', false, '120', '100', $one_time ),
-			'docomo recurring, URL changed'     => array( 'docomo', true, '100', '120', $recurring ),
-			'au one-time, URL changed'          => array( 'au', false, '120', '100', $one_time ),
-			'au recurring, URL changed'         => array( 'au', true, '100', '120', $recurring ),
-			'au one-time, no Subscriptions add-on' => array( 'au', false, '120', '100', $one_time, 'WC_Gateway_Paygent_MB' ),
+			'docomo one-time'               => array( 'docomo', '', '100', '100', $one_time ),
+			'docomo recurring'              => array( 'docomo', '_test_subscription', '120', '120', $recurring ),
+			'au one-time'                   => array( 'au', '', '100', '100', $one_time ),
+			'au recurring'                  => array( 'au', '_test_subscription', '120', '120', $recurring ),
+			'docomo one-time, URL changed'  => array( 'docomo', '', '120', '100', $one_time ),
+			'docomo recurring, URL changed' => array( 'docomo', '_test_subscription', '100', '120', $recurring ),
+			'au one-time, URL changed'      => array( 'au', '', '120', '100', $one_time ),
+			'au recurring, URL changed'     => array( 'au', '_test_subscription', '100', '120', $recurring ),
+			'au renewal'                    => array( 'au', '_subscription_renewal', '100', '100', $one_time ),
+			'au renewal, URL changed'       => array( 'au', '_subscription_renewal', '120', '100', $one_time ),
+			'au one-time, card disabled'    => array( 'au', '', '120', '100', $one_time, 'WC_Gateway_Paygent_MB' ),
 		);
 	}
 
@@ -466,7 +468,7 @@ class ReturnVerificationTest extends TestCase {
 	 *
 	 * @dataProvider carrier_applications
 	 */
-	public function test_return_from_the_carrier_login_applies_for_the_order( string $career, bool $is_subscription, string $url_kind, string $kind, array $response, string $class = 'WC_Gateway_Paygent_Addon_MB' ): void {
+	public function test_return_from_the_carrier_login_applies_for_the_order( string $career, string $relation, string $url_kind, string $kind, array $response, string $class = 'WC_Gateway_Paygent_Addon_MB' ): void {
 		$this->gateway( 'paygent_mb' );
 		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-addon-mb.php';
 		$class                    = '\\' . $class;
@@ -475,8 +477,8 @@ class ReturnVerificationTest extends TestCase {
 
 		$order = $this->order( 'paygent_mb' );
 		$order->update_meta_data( '_career_type', $career );
-		if ( $is_subscription ) {
-			$order->update_meta_data( '_test_subscription', $this->order( 'paygent_mb' )->get_id() );
+		if ( '' !== $relation ) {
+			$order->update_meta_data( $relation, $this->order( 'paygent_mb' )->get_id() );
 		}
 		$order->save();
 		$this->paygent->responses[ $kind ] = array(
@@ -520,19 +522,26 @@ class ReturnVerificationTest extends TestCase {
 		$this->assertNotFalse( has_action( 'woocommerce_thankyou_' . $id, array( $gateway, self::GATEWAYS[ $id ][2] ) ) );
 	}
 
-	public static function card_gateways(): array {
-		return array(
+	public static function card_returns(): array {
+		$sets = array();
+		foreach ( array(
 			'credit card'    => array( 'cc', 'WC_Gateway_Paygent_CC', 'paygent_cc' ),
 			'multi-currency' => array( 'mccc', 'WC_Gateway_Paygent_MCCC', 'paygent_mccc' ),
-		);
+		) as $name => $gateway ) {
+			// %s is the trading ID of the order.
+			$sets[ $name . ', success' ]        = array_merge( $gateway, array( 'pending', 'trading_id=%s&result=0&payment_id=5001' ) );
+			$sets[ $name . ', failure' ]        = array_merge( $gateway, array( 'processing', 'result=1&response_code=x' ) );
+			$sets[ $name . ', authentication' ] = array_merge( $gateway, array( 'processing', '3ds_auth_id=auth1&result=0' ) );
+		}
+		return $sets;
 	}
 
 	/**
 	 * Card orders are settled on the payment page.
 	 *
-	 * @dataProvider card_gateways
+	 * @dataProvider card_returns
 	 */
-	public function test_card_order_does_not_change_on_the_order_received_page( string $file, string $class, string $id ): void {
+	public function test_card_order_does_not_change_on_the_order_received_page( string $file, string $class, string $id, string $status, string $query ): void {
 		if ( ! class_exists( '\\' . $class ) ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-' . $file . '.php';
 		}
@@ -552,11 +561,10 @@ class ReturnVerificationTest extends TestCase {
 			$gateway->paygent_request = $this->paygent;
 			$this->assertSame( 'yes', $gateway->tds2_check );
 			$order = $this->order( $id );
-			$_GET  = array(
-				'result'     => '0',
-				'payment_id' => '5001',
-				'trading_id' => 'x1',
-			);
+			$order->update_meta_data( '_paygent_order_id', $this->trading_id( $order ) );
+			$order->update_meta_data( '_3ds_auth_id', 'auth1' );
+			$order->update_status( $status );
+			parse_str( sprintf( $query, $this->trading_id( $order ) ), $_GET );
 			ob_start();
 			do_action( $hook, $order->get_id() ); // phpcs:ignore WordPress.NamingConventions.ValidHookName, WooCommerce.Commenting.CommentHooks -- Hook of WooCommerce.
 			ob_end_clean();
@@ -568,7 +576,7 @@ class ReturnVerificationTest extends TestCase {
 			}
 		}
 
-		$this->assertTrue( $this->reload( $order )->has_status( 'pending' ) );
+		$this->assertTrue( $this->reload( $order )->has_status( $status ) );
 		$this->assertSame( array(), $this->paygent->sent );
 	}
 
@@ -696,6 +704,23 @@ class ReturnVerificationTest extends TestCase {
 		$this->visit( $gateway, $renewal );
 
 		$this->assertTrue( $this->reload( $renewal )->has_status( 'processing' ) );
+	}
+
+	/**
+	 * With manual renewals, any payment method can pay for a renewal. Paidy sends
+	 * no application, and its trading ID is the order ID.
+	 */
+	public function test_renewal_paid_with_paidy_moves_forward(): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy' );
+		$order->update_meta_data( '_subscription_renewal', '999999' );
+		$order->update_meta_data( '_paygent_order_id', 'wcpg1' );
+		$order->save();
+		$this->apply( $order, '5001', '20' );
+
+		$this->visit( $gateway, $order );
+
+		$this->assertTrue( $this->reload( $order )->has_status( 'processing' ) );
 	}
 
 	public function test_order_placed_before_the_record_existed_uses_its_trading_id(): void {

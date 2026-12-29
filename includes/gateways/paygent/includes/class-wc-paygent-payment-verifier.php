@@ -485,8 +485,9 @@ class WC_Paygent_Payment_Verifier {
 				$is_usable = true;
 			} else {
 				// Only the trading ID ties such a payment to the order. The hint
-				// tells several payments with that trading ID apart.
-				$is_usable                 = self::is_trading_id_of_order( $application['trading_id'], $order );
+				// tells several payments with that trading ID apart. A trading ID
+				// from the rule is made from the order ID and never copied.
+				$is_usable                 = isset( $rule['trading_id'] ) || self::is_trading_id_of_order( $application['trading_id'], $order );
 				$application['payment_id'] = $payment_id_hint;
 			}
 			if ( $is_usable ) {
