@@ -65,6 +65,16 @@ class WC_Gateway_Paygent_Addon_MB extends WC_Gateway_Paygent_MB {
 	}
 
 	/**
+	 * Telegram kind of the application that process_payment() sends for an order.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return string
+	 */
+	protected function get_application_telegram_kind( $order_id ) {
+		return $this->is_subscription( $order_id ) ? '120' : parent::get_application_telegram_kind( $order_id );
+	}
+
+	/**
 	 * Check if this is the first order in a subscription
 	 *
 	 * @param object $order WC_order object.

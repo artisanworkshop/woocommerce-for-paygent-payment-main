@@ -615,6 +615,16 @@ class WC_Gateway_Paygent_MB extends WC_Payment_Gateway {
 	}
 
 	/**
+	 * Telegram kind of the application that process_payment() sends for an order.
+	 *
+	 * @param int $order_id Order ID.
+	 * @return string
+	 */
+	protected function get_application_telegram_kind( $order_id ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Used by the Subscriptions add-on.
+		return '100';
+	}
+
+	/**
 	 * Get open_id and move to payment
 	 *
 	 * @param int $order_id Order ID.
@@ -639,6 +649,11 @@ window.onload = send_form_submit;
 				$telegram_kind = sanitize_text_field( wp_unslash( $_GET['telegram_kind'] ) );// phpcs:ignore
 			} else {
 				$telegram_kind = '';
+			}
+			if ( in_array( $telegram_kind, array( '100', '120' ), true ) ) {
+				// The URL comes back from the carrier login. The order decides whether
+				// this is a one-time or a recurring application.
+				$telegram_kind = $this->get_application_telegram_kind( $order_id );
 			}
 			if ( 5 === $send_data['career_type'] || 6 === $send_data['career_type'] ) {// docomo and Softbank.
 				$allow_redirect_html = array(
@@ -884,9 +899,10 @@ window.onload = send_form_submit;
 	 */
 	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
 		return array(
-			'payment_type' => 6,
+			'payment_type'   => 6,
+			'telegram_kinds' => array( '100', '120' ),
 			// Authority OK, authority complete, sales completed, capture completed.
-			'statuses'     => array( '20', '21', '40', '44' ),
+			'statuses'       => array( '20', '21', '40', '44' ),
 		);
 	}
 

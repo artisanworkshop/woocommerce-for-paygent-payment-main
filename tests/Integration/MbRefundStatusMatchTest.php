@@ -386,6 +386,10 @@ class MbRefundStatusMatchTest extends TestCase {
 	}
 
 	public function test_au_subscription_application_records_no_one_time_payment(): void {
+		require_once __DIR__ . '/subscriptions-stubs.php';
+		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-addon-mb.php';
+		$this->gateway                  = new \WC_Gateway_Paygent_Addon_MB();
+		$this->gateway->paygent_request = $this->fake_request;
 		$this->make_renewal_order( '' );
 		$this->apply_by_au( '120' );
 

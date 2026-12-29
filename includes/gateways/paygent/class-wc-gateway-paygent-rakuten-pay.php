@@ -339,9 +339,10 @@ class WC_Gateway_Paygent_Rakuten_Pay extends WC_Payment_Gateway {
 	 */
 	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
 		return array(
-			'payment_type' => 17,
+			'payment_type'   => 17,
+			'telegram_kinds' => array( '270' ),
 			// Authority OK, sales completed.
-			'statuses'     => array( '20', '40' ),
+			'statuses'       => array( '20', '40' ),
 		);
 	}
 

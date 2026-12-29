@@ -284,9 +284,10 @@ class WC_Gateway_Paygent_BN extends WC_Payment_Gateway {
 	 */
 	public function get_payment_verification_rule( $order ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Shared interface of WC_Paygent_Payment_Verifier.
 		return array(
-			'payment_type' => 5,
+			'payment_type'   => 5,
+			'telegram_kinds' => array( '060' ),
 			// Sales completed.
-			'statuses'     => array( '40' ),
+			'statuses'       => array( '40' ),
 		);
 	}
 

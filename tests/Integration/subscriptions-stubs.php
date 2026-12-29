@@ -83,3 +83,15 @@ if ( ! function_exists( 'wcs_get_subscription' ) ) {
 		return array() !== wcs_get_subscriptions_for_order( $order );
 	}
 }
+
+if ( ! function_exists( 'wcs_is_subscription' ) ) {
+	/**
+	 * Whether the object is a subscription. The stand-ins are plain orders.
+	 *
+	 * @param mixed $subscription Subscription object or ID.
+	 * @return bool
+	 */
+	function wcs_is_subscription( $subscription ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Signature of Subscriptions.
+		return false;
+	}
+}

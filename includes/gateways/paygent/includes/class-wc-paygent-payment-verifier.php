@@ -19,10 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Gateways that use this class provide two methods:
  * - get_payment_verification_rule( $order ): array with
- *     'payment_type' int      Paygent payment type.
- *     'statuses'     string[] Payment statuses that count as paid.
- *     'trading_id'   string   Optional. Trading ID of gateways that send no
- *                             application telegram of their own (Paidy).
+ *     'payment_type'   int      Paygent payment type.
+ *     'statuses'       string[] Payment statuses that count as paid.
+ *     'telegram_kinds' string[] Telegram kinds of the gateway's applications.
+ *     'trading_id'     string   Optional. Trading ID of gateways that send no
+ *                               application telegram of their own (Paidy).
  * - complete_verified_payment( $order, $payment ): moves the order forward.
  *     $payment has 'payment_id', 'running_id', 'trading_id' and 'inquiry'
  *     (the inquiry response), all taken from Paygent.
@@ -154,6 +155,10 @@ class WC_Paygent_Payment_Verifier {
 	private static function check( $gateway, $order_id, $payment_id_hint, $is_scheduled = false ) {
 		// A page view, a reload and an automatic check can overlap.
 		if ( ! self::lock( $order_id ) ) {
+			if ( $is_scheduled ) {
+				// The state still says that a check is queued.
+				as_schedule_single_action( time() + self::CHECK_DELAYS[0], self::CHECK_HOOK, array( $order_id ), 'wc-paygent' );
+			}
 			return false;
 		}
 		try {
@@ -450,7 +455,13 @@ class WC_Paygent_Payment_Verifier {
 	 * @return array
 	 */
 	private static function get_applications_to_check( $order, $rule, $payment_id_hint ) {
-		$applications = array_reverse( self::get_own_applications( $order ) );
+		$applications = array();
+		foreach ( array_reverse( self::get_own_applications( $order ) ) as $application ) {
+			// The customer can apply with one payment method and then pay with another.
+			if ( in_array( $application['telegram_kind'], $rule['telegram_kinds'], true ) ) {
+				$applications[] = $application;
+			}
+		}
 		if ( ! $applications ) {
 			// Paidy sends no application, and orders placed before this record was
 			// introduced only have the trading ID.
@@ -526,7 +537,8 @@ class WC_Paygent_Payment_Verifier {
 	 *
 	 * A payment notice from Paygent can move the order to processing before the
 	 * customer is back. The notice handler stores no IDs, so an order with an
-	 * application of its own is still checked once to add them.
+	 * application of its own is still checked once to add them. Paidy orders have
+	 * no application; they are checked while the transaction ID is missing.
 	 *
 	 * @param WC_Order $order   Order object.
 	 * @param object   $gateway Payment gateway.
@@ -539,9 +551,11 @@ class WC_Paygent_Payment_Verifier {
 		if ( self::is_unpaid( $order ) ) {
 			return true;
 		}
-		return $order->has_status( 'processing' )
-			&& array() !== self::get_own_applications( $order )
-			&& ! self::get_state( $order )['is_confirmed'];
+		if ( ! $order->has_status( 'processing' ) || self::get_state( $order )['is_confirmed'] ) {
+			return false;
+		}
+		return array() !== self::get_own_applications( $order )
+			|| ( isset( $gateway->get_payment_verification_rule( $order )['trading_id'] ) && '' === $order->get_transaction_id() );
 	}
 
 	/**

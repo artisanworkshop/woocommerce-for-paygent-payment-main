@@ -446,19 +446,38 @@ class ReturnVerificationTest extends TestCase {
 	}
 
 	public static function carrier_applications(): array {
+		$one_time  = array( 'payment_id' => '5001' );
+		$recurring = array( 'running_id' => '777' );
 		return array(
-			'docomo one-time'  => array( 'docomo', '100', array( 'payment_id' => '5001' ), '5001', '' ),
-			'docomo recurring' => array( 'docomo', '120', array( 'running_id' => '777' ), '', '777' ),
-			'au one-time'      => array( 'au', '100', array( 'payment_id' => '5001' ), '5001', '' ),
-			'au recurring'     => array( 'au', '120', array( 'running_id' => '777' ), '', '777' ),
+			'docomo one-time'                   => array( 'docomo', false, '100', '100', $one_time ),
+			'docomo recurring'                  => array( 'docomo', true, '120', '120', $recurring ),
+			'au one-time'                       => array( 'au', false, '100', '100', $one_time ),
+			'au recurring'                      => array( 'au', true, '120', '120', $recurring ),
+			'docomo one-time, URL changed'      => array( 'docomo', false, '120', '100', $one_time ),
+			'docomo recurring, URL changed'     => array( 'docomo', true, '100', '120', $recurring ),
+			'au one-time, URL changed'          => array( 'au', false, '120', '100', $one_time ),
+			'au recurring, URL changed'         => array( 'au', true, '100', '120', $recurring ),
+			'au one-time, no Subscriptions add-on' => array( 'au', false, '120', '100', $one_time, 'WC_Gateway_Paygent_MB' ),
 		);
 	}
 
-	/** @dataProvider carrier_applications */
-	public function test_return_from_the_carrier_login_records_the_application( string $career, string $kind, array $response, string $payment_id, string $running_id ): void {
-		$gateway = $this->gateway( 'paygent_mb' );
-		$order   = $this->order( 'paygent_mb' );
+	/**
+	 * The order decides between a one-time and a recurring application.
+	 *
+	 * @dataProvider carrier_applications
+	 */
+	public function test_return_from_the_carrier_login_applies_for_the_order( string $career, bool $is_subscription, string $url_kind, string $kind, array $response, string $class = 'WC_Gateway_Paygent_Addon_MB' ): void {
+		$this->gateway( 'paygent_mb' );
+		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-addon-mb.php';
+		$class                    = '\\' . $class;
+		$gateway                  = new $class();
+		$gateway->paygent_request = $this->paygent;
+
+		$order = $this->order( 'paygent_mb' );
 		$order->update_meta_data( '_career_type', $career );
+		if ( $is_subscription ) {
+			$order->update_meta_data( '_test_subscription', $this->order( 'paygent_mb' )->get_id() );
+		}
 		$order->save();
 		$this->paygent->responses[ $kind ] = array(
 			'result'       => '0',
@@ -471,7 +490,7 @@ class ReturnVerificationTest extends TestCase {
 			),
 		);
 		$_GET                              = array(
-			'telegram_kind' => $kind,
+			'telegram_kind' => $url_kind,
 			'open_id'       => 'abc',
 		);
 
@@ -490,12 +509,99 @@ class ReturnVerificationTest extends TestCase {
 			remove_filter( 'wp_redirect', $stop );
 		}
 
-		$this->assertSame( $this->expected_record( $order, $kind, $payment_id, $running_id ), $this->recorded( $order ) );
+		$this->assertSame( array( $kind ), $this->paygent->kinds() );
+		$this->assertSame( $this->expected_record( $order, $kind, $response['payment_id'] ?? '', $response['running_id'] ?? '' ), $this->recorded( $order ) );
+	}
+
+	/** @dataProvider gateways */
+	public function test_return_handler_runs_on_the_order_received_page( string $id ): void {
+		$gateway = $this->gateway( $id );
+
+		$this->assertNotFalse( has_action( 'woocommerce_thankyou_' . $id, array( $gateway, self::GATEWAYS[ $id ][2] ) ) );
+	}
+
+	public static function card_gateways(): array {
+		return array(
+			'credit card'    => array( 'cc', 'WC_Gateway_Paygent_CC', 'paygent_cc' ),
+			'multi-currency' => array( 'mccc', 'WC_Gateway_Paygent_MCCC', 'paygent_mccc' ),
+		);
+	}
+
+	/**
+	 * Card orders are settled on the payment page.
+	 *
+	 * @dataProvider card_gateways
+	 */
+	public function test_card_order_does_not_change_on_the_order_received_page( string $file, string $class, string $id ): void {
+		if ( ! class_exists( '\\' . $class ) ) {
+			require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-' . $file . '.php';
+		}
+		$settings = static function () {
+			return array(
+				'enabled'    => 'yes',
+				'tds2_check' => 'yes',
+			);
+		};
+		$hook     = 'woocommerce_thankyou_' . $id;
+		$before   = $GLOBALS['wp_filter'][ $hook ] ?? null;
+		unset( $GLOBALS['wp_filter'][ $hook ] );
+		add_filter( 'pre_option_woocommerce_' . $id . '_settings', $settings );
+		try {
+			$class                    = '\\' . $class;
+			$gateway                  = new $class();
+			$gateway->paygent_request = $this->paygent;
+			$this->assertSame( 'yes', $gateway->tds2_check );
+			$order = $this->order( $id );
+			$_GET  = array(
+				'result'     => '0',
+				'payment_id' => '5001',
+				'trading_id' => 'x1',
+			);
+			ob_start();
+			do_action( $hook, $order->get_id() ); // phpcs:ignore WordPress.NamingConventions.ValidHookName, WooCommerce.Commenting.CommentHooks -- Hook of WooCommerce.
+			ob_end_clean();
+		} finally {
+			remove_filter( 'pre_option_woocommerce_' . $id . '_settings', $settings );
+			unset( $GLOBALS['wp_filter'][ $hook ] );
+			if ( $before ) {
+				$GLOBALS['wp_filter'][ $hook ] = $before; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			}
+		}
+
+		$this->assertTrue( $this->reload( $order )->has_status( 'pending' ) );
+		$this->assertSame( array(), $this->paygent->sent );
 	}
 
 	// ---------------------------------------------------------------------
 	// Which application counts
 	// ---------------------------------------------------------------------
+
+	public static function changed_payment_methods(): array {
+		return array(
+			'Rakuten Pay to Paidy'  => array( 'paygent_rakutenpay', 'paygent_paidy' ),
+			'PayPay to Rakuten Pay' => array( 'paygent_paypay', 'paygent_rakutenpay' ),
+			'PayPay to Bank Net'    => array( 'paygent_paypay', 'paygent_bn' ),
+		);
+	}
+
+	/**
+	 * The customer applies with one method, comes back and pays with another.
+	 *
+	 * @dataProvider changed_payment_methods
+	 */
+	public function test_payment_with_another_method_than_the_first_application_moves_forward( string $first, string $second ): void {
+		$order = $this->order( $first );
+		$this->apply( $order, '5001', '10' );
+		$gateway = $this->gateway( $second );
+		$order->set_payment_method( $second );
+		$order->save();
+		$this->apply( $order, '5002', 'paygent_bn' === $second ? '40' : '20' );
+
+		$this->visit( $gateway, $order, array( 'payment_id' => '5002' ) );
+
+		$this->assertTrue( $this->reload( $order )->has_status( 'processing' ) );
+		$this->assertCount( 1, $this->paygent->sent );
+	}
 
 	public function test_changed_order_total_is_not_accepted(): void {
 		$gateway = $this->gateway( 'paygent_paypay' );
@@ -923,5 +1029,55 @@ class ReturnVerificationTest extends TestCase {
 		$this->assertSame( '', $output );
 		$this->assertStringNotContainsString( 'confirmed', $this->notes( $order ) );
 		$this->assertCount( 0, $this->scheduled( $order ) );
+	}
+
+	/**
+	 * Paygent can know a Paidy payment later than the customer is back.
+	 */
+	public function test_paidy_order_processed_by_a_notice_before_the_automatic_check_gets_its_ids(): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy' );
+		$this->visit( $gateway, $order );
+		$this->assertCount( 1, $this->scheduled( $order ) );
+
+		$this->apply( $order, '5001', '20', array( 'paidy_payment_id' => 'pay_1' ) );
+		$this->reload( $order )->update_status( 'processing' );
+		\WC_Paygent_Payment_Verifier::run_scheduled_check( $order->get_id() );
+
+		$order = $this->reload( $order );
+		$this->assertTrue( $order->has_status( 'processing' ) );
+		$this->assertSame( 'pay_1', $order->get_transaction_id() );
+		$this->assertSame( '5001', $order->get_meta( '_paygent_payment_id' ) );
+	}
+
+	public function test_processing_paidy_order_with_a_transaction_id_is_left_alone(): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy' );
+		$this->apply( $order, '5001', '20', array( 'paidy_payment_id' => 'pay_1' ) );
+		$order->set_transaction_id( 'pay_0' );
+		$order->update_status( 'processing' );
+
+		$this->visit( $gateway, $order );
+
+		$this->assertSame( array(), $this->paygent->sent );
+		$this->assertSame( 'pay_0', $this->reload( $order )->get_transaction_id() );
+	}
+
+	public function test_automatic_check_comes_back_when_another_check_is_still_running(): void {
+		$this->gateway( 'paygent_paypay' );
+		$order = $this->order( 'paygent_paypay' );
+		$this->apply( $order, '5001', '20' );
+		$get_name = new \ReflectionMethod( \WC_Paygent_Payment_Verifier::class, 'get_lock_name' );
+		$get_name->setAccessible( true );
+		$other_request = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$this->assertSame( '1', $other_request->get_var( $other_request->prepare( 'SELECT GET_LOCK( %s, 0 )', $get_name->invoke( null, $order->get_id() ) ) ) );
+
+		\WC_Paygent_Payment_Verifier::run_scheduled_check( $order->get_id() );
+		$other_request->close();
+
+		$this->assertSame( array(), $this->paygent->sent );
+		$this->assertCount( 1, $this->scheduled( $order ) );
+		\WC_Paygent_Payment_Verifier::run_scheduled_check( $order->get_id() );
+		$this->assertTrue( $this->reload( $order )->has_status( 'processing' ) );
 	}
 }
