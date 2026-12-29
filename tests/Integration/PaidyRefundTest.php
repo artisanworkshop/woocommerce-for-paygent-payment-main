@@ -44,10 +44,15 @@ class PaidyRefundTest extends TestCase {
 	}
 
 	private function refund( string $status, $amount ) {
-		// Only the status matters here; the sale telegram is tested elsewhere.
-		remove_all_actions( 'woocommerce_order_status_completed' );
+		// Only the status matters here, so the sale telegram is kept out. The base
+		// class does not restore hooks, so they are put back right away.
+		$hooks = $GLOBALS['wp_filter']['woocommerce_order_status_completed'] ?? null;
+		unset( $GLOBALS['wp_filter']['woocommerce_order_status_completed'] );
 		$this->order->set_status( $status );
 		$this->order->save();
+		if ( null !== $hooks ) {
+			$GLOBALS['wp_filter']['woocommerce_order_status_completed'] = $hooks;
+		}
 		return $this->gateway->process_refund( $this->order->get_id(), $amount );
 	}
 
@@ -147,10 +152,48 @@ class PaidyRefundTest extends TestCase {
 		$this->assertContains( $result->get_error_message(), array_column( wc_get_order_notes( array( 'order_id' => $this->order->get_id() ) ), 'content' ) );
 	}
 
-	public function test_refund_of_nothing_is_refused(): void {
+	/**
+	 * Rounding 999.50 would refund all of the 1,000 yen.
+	 */
+	public function test_refund_that_is_not_whole_yen_is_refused(): void {
 		foreach ( array( 'processing', 'completed' ) as $status ) {
-			$this->assertInstanceOf( \WP_Error::class, $this->refund( $status, '0' ) );
+			foreach ( array( '0', '0.5', '300.4', '999.50' ) as $amount ) {
+				$result = $this->refund( $status, $amount );
+				$this->assertInstanceOf( \WP_Error::class, $result );
+				$this->assertStringContainsString( 'whole number of yen', $result->get_error_message() );
+			}
 		}
 		$this->assertSame( array(), $this->request->sent );
+	}
+
+	public function test_full_refund_of_a_total_with_decimals_is_sent(): void {
+		$two_decimals = static function () {
+			return 2;
+		};
+		add_filter( 'wc_get_price_decimals', $two_decimals );
+		$this->order->set_total( '1000.50' );
+		$result = $this->refund( 'completed', '1000.50' );
+		remove_filter( 'wc_get_price_decimals', $two_decimals );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( array( '342', array( 'trading_id' => (string) $this->order->get_id() ) ) ), $this->request->sent );
+	}
+
+	/**
+	 * Paygent still holds 1,000 yen here, because a manual refund is not sent.
+	 */
+	public function test_last_refund_after_a_manual_refund_sends_its_amount(): void {
+		$this->order->set_status( 'on-hold' );
+		$this->order->save();
+		$manual = wc_create_refund(
+			array(
+				'order_id' => $this->order->get_id(),
+				'amount'   => '300',
+			)
+		);
+		$this->assertInstanceOf( \WC_Order_Refund::class, $manual );
+
+		$this->assertTrue( $this->refund( 'completed', '700' ) );
+		$this->assertSame( '700', $this->request->sent[0][1]['amount'] ?? null );
 	}
 }

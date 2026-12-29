@@ -586,10 +586,11 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 * @return  boolean True or false based on success, or a WP_Error object
 	 */
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
-		$send_data = array();
-		$order     = wc_get_order( $order_id );
-		if ( is_numeric( $amount ) && (float) $amount < 1 ) {
-			return new WP_Error( 'paygent_refund_error', __( 'Paidy refunds must be 1 yen or more. Nothing was sent to Paygent.', 'woocommerce-for-paygent-payment-main' ) );
+		$send_data  = array();
+		$order      = wc_get_order( $order_id );
+		$is_partial = is_numeric( $amount ) && abs( (float) $amount - (float) $order->get_total() ) >= 0.001;
+		if ( $is_partial && ( (float) $amount < 1 || abs( (float) $amount - round( (float) $amount ) ) >= 0.001 ) ) {
+			return new WP_Error( 'paygent_refund_error', __( 'Paidy refunds must be a whole number of yen, 1 or more. Nothing was sent to Paygent.', 'woocommerce-for-paygent-payment-main' ) );
 		}
 		// After a partial refund, Paygent holds the rest as a new payment with the
 		// same trading ID, so only its payment ID identifies it.
@@ -601,7 +602,6 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 			// Set Order ID for Paygent.
 			$send_data['trading_id'] = $order_id;
 		}
-		$is_partial = is_numeric( $amount ) && abs( (float) $amount - (float) $order->get_total() ) >= 0.001;
 
 		if ( $order->get_status() === 'processing' ) {// Processing to cancel.
 			if ( $is_partial ) {
@@ -622,7 +622,9 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 		} elseif ( $order->get_status() === 'completed' ) {
 			$telegram_kind = '342';
 			if ( $is_partial ) {
-				// Without the amount, Paygent refunds everything.
+				// Without the amount, Paygent refunds everything it still holds. That
+				// can be more than the rest in WooCommerce (manual refunds are not
+				// sent), so the last refund sends its amount too.
 				$send_data['amount'] = number_format( (float) $amount, 0, '', '' );
 			}
 			$response = $this->paygent_request->send_paygent_request( $this->test_mode, $order, $telegram_kind, $send_data, $this->debug );
