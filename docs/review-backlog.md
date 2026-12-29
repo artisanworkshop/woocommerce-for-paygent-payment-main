@@ -21,3 +21,4 @@
 | 2026-12-29 | R1-L1 | Low | includes/gateways/paygent/includes/class-wc-gateway-paygent-request.php:409 | 3.0.1 以前に au で支払った更新注文は、自分の決済 ID と引き継いだ番号の両方を 094 に送るので一致せず、理由の分からないエラーで返金できない（以前から。別の決済は取り消さない） | 未起票 |
 | 2026-12-29 | R1-L2 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:481,668 | SoftBank と docomo は 120 の申込でも `_paygent_applied_order_id` を書く。#56 で更新注文に 120 を送るようにするなら、100 のときだけ書くように直す | 未起票（#56 と一緒に） |
 | 2026-12-29 | R1-L3 | Low | tests/Integration/MbRefundStatusMatchTest.php | 親注文の返金が 122 に進むことの自動テストが無い（Subscriptions の実環境では確認済み） | 未起票 |
+| 2026-12-29 | G1-1 | Low | includes/gateways/paygent/class-wc-gateway-paygent-mb.php:788 | Copilot: 更新注文の 100 の申込が引き継いだ `trading_id` を使い、取引 ID が以前の決済と重なる。返金は仕様上エラーになり、別の決済は取り消さない（PR #64。2026-12-27 の R1-L1 と同じ原因） | #57 に補足済み |

@@ -3,10 +3,11 @@
 - 記録: docs/reviews/fix/mb-renewal-refund/
 - タスク: Issue #55（MB の更新注文を返金すると、以前の注文の決済に取消 102 を送ることがある）/ auto-commit
 - 開始: 2026-12-29
-- PR: 未作成
-- 現在のステップ: 4（push と PR 作成）
-- Copilot: 依頼 0 回 / 未収束
-- Codex: 依頼 0 回 / 未収束
+- PR: #64 https://github.com/artisanworkshop/woocommerce-for-paygent-payment-main/pull/64
+- 122 対応の issue: #63
+- 現在のステップ: 6（ゲート G2・レビュー待ち）
+- Copilot: 依頼 2 回 / 未収束
+- Codex: 依頼 1 回 / 収束（G1 で新規指摘なし）
 
 ## 承認された判断（2026-12-29 ユーザー）
 - 返金の判定は、完了時の売上処理より厳しくする。決済 ID か `_paygent_applied_order_id` で自分の決済と証明できる更新注文だけ返金する
@@ -19,6 +20,8 @@
 | 2026-12-29 | 2 | 実装コミット 2 件（4ce7cf6 修正・423ff43 docs）。unit 183 件・integration 111 件 green（WP 7.2 / WC 11.4.1）。新しいテストのうち 6 件は修正前のコードで落ちることを確認。phpcs は変更前と同じ 1 error・2 warnings |
 | 2026-12-29 | 2-5 | 見た目の確認（下の節） |
 | 2026-12-29 | 3 | review-loop R1: Medium 1 件を修正（a87d1f3）、backlog 5 件。R2: APPROVE、変異テストで見つかった穴にテストを 1 件追加 |
+| 2026-12-29 | 4 | push（f8b2fd2、T=2026-12-29T01:28:31Z）、PR #64 作成、#63 起票 |
+| 2026-12-29 | 7 | G1: CI green。Codex 0 件（収束）、Copilot 1 件（保留。#57 の既知の項目） |
 
 ## 見た目・実物での確認（a87d1f3 で測り直し。以後の変更はテストと docs だけ）
 環境: 使い捨ての wp-env（WP 7.2 / WC 11.4.1 / WooCommerce Subscriptions 9.5.1 / HPOS）。Paygent への通信は偽の応答に差し替え、送ろうとした電文を記録した。
