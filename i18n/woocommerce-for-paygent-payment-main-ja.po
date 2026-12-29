@@ -2599,10 +2599,11 @@ msgstr "この注文はペイジェントで消込の設定に成功しました
 #, php-format
 msgid ""
 "The capture request was not sent because the payment at Paygent does not "
-"match this order (%s). Please check the payment on the Paygent admin site."
+"match this order (%s), so the order was moved back to on-hold. Please check "
+"the payment on the Paygent admin site."
 msgstr ""
-"ペイジェントの決済がこの注文と一致しないため、売上要求を送信しませんでした"
-"（%s）。ペイジェント管理サイトで決済をご確認ください。"
+"ペイジェントの決済がこの注文と一致しないため、売上要求を送信せず、注文を保留"
+"に戻しました（%s）。ペイジェント管理サイトで決済をご確認ください。"
 
 #: includes/gateways/paygent/class-wc-gateway-paygent-rakuten-pay.php:444
 #: includes/gateways/paygent/includes/class-wc-gateway-paygent-request.php:301

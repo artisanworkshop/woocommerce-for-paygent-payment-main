@@ -597,7 +597,7 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 */
 	public function complete_verified_payment( $order, $payment ) {
 		// The transaction ID of Paidy orders is the ID that Paidy assigned.
-		$order->update_meta_data( '_paygent_payment_id', $payment['payment_id'] );
+		WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, $payment['payment_id'] );
 		$paidy_payment_id = wc_clean( $payment['inquiry']['paidy_payment_id'] ?? '' );
 		if ( '' !== $paidy_payment_id ) {
 			// payment_complete() does not store it when a payment notice already
@@ -654,7 +654,7 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 			if ( '0' === $response['result'] ) {
 				$new_payment_id = (string) ( $response['result_array'][0]['payment_id'] ?? '' );
 				if ( $is_partial && '' !== $new_payment_id ) {
-					$order->update_meta_data( '_paygent_payment_id', wc_clean( $new_payment_id ) );
+					WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, wc_clean( $new_payment_id ) );
 					$order->save();
 				}
 				$order->add_order_note( __( 'Success the refund for paygent.', 'woocommerce-for-paygent-payment-main' ) );
@@ -691,7 +691,7 @@ class WC_Gateway_Paygent_Paidy extends WC_Payment_Gateway {
 	 * @return array payment_id and trading_id. One of them is empty.
 	 */
 	private function get_payment_ids( $order ) {
-		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
+		$payment_id = WC_Paygent_Payment_Verifier::get_confirmed_payment_id( $order );
 		return array(
 			'payment_id' => $payment_id,
 			// The order_ref given to Paidy becomes the trading ID at Paygent.

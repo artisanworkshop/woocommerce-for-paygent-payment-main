@@ -2340,7 +2340,7 @@ msgstr ""
 #. translators: %s: field name.
 #: includes/gateways/paygent/includes/class-wc-gateway-paygent-request.php:294
 #, php-format
-msgid "The capture request was not sent because the payment at Paygent does not match this order (%s). Please check the payment on the Paygent admin site."
+msgid "The capture request was not sent because the payment at Paygent does not match this order (%s), so the order was moved back to on-hold. Please check the payment on the Paygent admin site."
 msgstr ""
 
 #: includes/gateways/paygent/class-wc-gateway-paygent-rakuten-pay.php:444

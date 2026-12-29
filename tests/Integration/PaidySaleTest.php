@@ -69,7 +69,7 @@ class PaidySaleTest extends TestCase {
 	}
 
 	public function test_sale_names_the_confirmed_payment(): void {
-		$this->order->update_meta_data( '_paygent_payment_id', '5001' );
+		\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $this->order, '5001' );
 		$this->order->save();
 
 		$this->complete();
@@ -82,6 +82,20 @@ class PaidySaleTest extends TestCase {
 	 * Orders paid with 3.0.1 or older, or moved by a payment notice.
 	 */
 	public function test_sale_without_a_confirmed_payment_names_the_order_number(): void {
+		$this->complete();
+
+		$id = (string) $this->order->get_id();
+		$this->assertSame( array( array( '094', '', $id ), array( '341', '', $id ) ), $this->request->sent );
+	}
+
+	/**
+	 * Subscriptions copies order meta to other orders.
+	 */
+	public function test_payment_id_copied_from_another_order_is_not_used(): void {
+		$this->order->update_meta_data( '_paygent_payment_id', '5001' );
+		$this->order->update_meta_data( '_paygent_payment_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+
 		$this->complete();
 
 		$id = (string) $this->order->get_id();
@@ -115,7 +129,7 @@ class PaidySaleTest extends TestCase {
 	 */
 	public function test_payment_that_does_not_match_the_order_is_not_sold( string $field, ?string $value ): void {
 		foreach ( array( '', '5001' ) as $confirmed_id ) {
-			$this->order->update_meta_data( '_paygent_payment_id', $confirmed_id );
+			\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $this->order, $confirmed_id );
 			$this->order->save();
 			$this->request->sent             = array();
 			$this->request->payment[ $field ] = $value;
@@ -125,6 +139,8 @@ class PaidySaleTest extends TestCase {
 			$this->assertSame( array( '094' ), array_column( $this->request->sent, 0 ) );
 			$this->assertStringContainsString( 'does not match this order (' . $field . ')', $this->notes() );
 			$this->assertStringNotContainsString( 'Success', $this->notes() );
+			// The money is not captured, so the order must not look finished.
+			$this->assertTrue( wc_get_order( $this->order->get_id() )->has_status( 'on-hold' ) );
 		}
 	}
 

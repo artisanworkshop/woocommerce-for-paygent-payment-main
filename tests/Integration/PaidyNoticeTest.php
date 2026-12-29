@@ -97,7 +97,7 @@ class PaidyNoticeTest extends TestCase {
 	public function test_notice_of_a_canceled_payment_needs_the_confirmed_payment_id( string $confirmed_id, string $amount, string $expected ): void {
 		foreach ( array( '31', '32', '33' ) as $payment_status ) {
 			$order = $this->order( 'paygent_paidy', 'processing' );
-			$order->update_meta_data( '_paygent_payment_id', $confirmed_id );
+			\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, $confirmed_id );
 			$order->save();
 
 			$order = $this->notify( $order, $payment_status, $amount );
@@ -109,7 +109,7 @@ class PaidyNoticeTest extends TestCase {
 
 	public function test_sale_of_the_confirmed_payment_still_needs_the_order_total(): void {
 		$order = $this->order( 'paygent_paidy', 'processing' );
-		$order->update_meta_data( '_paygent_payment_id', '5001' );
+		\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, '5001' );
 		$order->save();
 
 		$order = $this->notify( $order, '40', '400' );
@@ -124,7 +124,7 @@ class PaidyNoticeTest extends TestCase {
 	public function test_sale_of_another_payment_does_not_complete_the_order(): void {
 		foreach ( array( '5001' => 'completed', '9999' => 'processing' ) as $confirmed_id => $expected ) {
 			$order = $this->order( 'paygent_paidy', 'processing' );
-			$order->update_meta_data( '_paygent_payment_id', (string) $confirmed_id );
+			\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, (string) $confirmed_id );
 			$order->save();
 
 			$order = $this->notify( $order, '40', '1000' );

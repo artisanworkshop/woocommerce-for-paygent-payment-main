@@ -110,7 +110,7 @@ class PaidyRefundTest extends TestCase {
 	 * @dataProvider full_refunds
 	 */
 	public function test_full_refund_names_the_confirmed_payment( string $status, ?string $amount, string $telegram_kind ): void {
-		$this->order->update_meta_data( '_paygent_payment_id', '5001' );
+		\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $this->order, '5001' );
 		$this->order->save();
 
 		$this->assertTrue( $this->refund( $status, $amount ) );
@@ -118,6 +118,25 @@ class PaidyRefundTest extends TestCase {
 		$ids = array(
 			'payment_id' => '5001',
 			'trading_id' => '',
+		);
+		$this->assertSame( array( array( $telegram_kind, $ids ) ), $this->request->sent );
+	}
+
+	/**
+	 * Subscriptions copies order meta to other orders, and a refund cannot be undone.
+	 *
+	 * @dataProvider full_refunds
+	 */
+	public function test_refund_does_not_use_a_payment_id_copied_from_another_order( string $status, ?string $amount, string $telegram_kind ): void {
+		$this->order->update_meta_data( '_paygent_payment_id', '5001' );
+		$this->order->update_meta_data( '_paygent_payment_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+
+		$this->assertTrue( $this->refund( $status, $amount ) );
+
+		$ids = array(
+			'payment_id' => '',
+			'trading_id' => (string) $this->order->get_id(),
 		);
 		$this->assertSame( array( array( $telegram_kind, $ids ) ), $this->request->sent );
 	}

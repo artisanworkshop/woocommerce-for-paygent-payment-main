@@ -584,7 +584,7 @@ class WC_Paygent_Endpoint {
 		// The amount and the order number are handed to Paidy in the browser, so
 		// an accepted payment does not have to be the payment of this order.
 		$mismatch   = '';
-		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
+		$payment_id = WC_Paygent_Payment_Verifier::get_confirmed_payment_id( $order );
 		if ( 'paygent_paidy' !== $order->get_payment_method() ) {
 			$mismatch = 'payment_method';
 		} elseif ( '' !== $payment_id && 'processing' !== $status && (string) ( $get_array['payment_id'] ?? '' ) !== $payment_id ) {

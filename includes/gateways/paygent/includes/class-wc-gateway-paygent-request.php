@@ -291,7 +291,7 @@ class WC_Gateway_Paygent_Request {
 				$mismatch = is_callable( array( $payment, 'find_sale_mismatch' ) ) ? $payment->find_sale_mismatch( $order, $inquiry['result_array'][0] ) : '';
 				if ( '' !== $mismatch ) {
 					// translators: %s: field name.
-					$order->add_order_note( sprintf( __( 'The capture request was not sent because the payment at Paygent does not match this order (%s). Please check the payment on the Paygent admin site.', 'woocommerce-for-paygent-payment-main' ), $mismatch ) );
+					$order->update_status( 'on-hold', sprintf( __( 'The capture request was not sent because the payment at Paygent does not match this order (%s), so the order was moved back to on-hold. Please check the payment on the Paygent admin site.', 'woocommerce-for-paygent-payment-main' ), $mismatch ) );
 					return;
 				}
 			}

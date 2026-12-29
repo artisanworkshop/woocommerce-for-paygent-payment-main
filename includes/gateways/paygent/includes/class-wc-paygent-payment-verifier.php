@@ -607,6 +607,33 @@ class WC_Paygent_Payment_Verifier {
 	}
 
 	/**
+	 * Store the ID of the confirmed payment of an order.
+	 *
+	 * The order ID goes with it, because Subscriptions copies order meta to
+	 * other orders. The caller saves the order.
+	 *
+	 * @param WC_Order $order      Order object.
+	 * @param string   $payment_id Payment ID at Paygent.
+	 */
+	public static function set_confirmed_payment_id( $order, $payment_id ) {
+		$order->update_meta_data( '_paygent_payment_id', $payment_id );
+		$order->update_meta_data( '_paygent_payment_order_id', $order->get_id() );
+	}
+
+	/**
+	 * Get the ID of the confirmed payment of an order.
+	 *
+	 * @param WC_Order $order Order object.
+	 * @return string Empty when no payment of this order was confirmed.
+	 */
+	public static function get_confirmed_payment_id( $order ) {
+		if ( (int) $order->get_meta( '_paygent_payment_order_id' ) !== $order->get_id() ) {
+			return '';
+		}
+		return (string) $order->get_meta( '_paygent_payment_id' );
+	}
+
+	/**
 	 * Whether two amounts are the same. Paygent answers with strings.
 	 *
 	 * @param mixed $amount Amount.
