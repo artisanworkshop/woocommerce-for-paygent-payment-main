@@ -81,6 +81,32 @@ class PaidyNoticeTest extends TestCase {
 		$this->assertStringContainsString( '(' . $field . ')', $notes[0] );
 	}
 
+	public static function notices_of_canceled_payments(): array {
+		return array(
+			'own payment'                       => array( '5001', '1000', 'cancelled' ),
+			'own payment, order total changed'  => array( '5001', '900', 'cancelled' ),
+			'other payment of the same amount'  => array( '9999', '1000', 'processing' ),
+		);
+	}
+
+	/**
+	 * Once the payment of an order is confirmed, only its own end cancels the order.
+	 *
+	 * @dataProvider notices_of_canceled_payments
+	 */
+	public function test_notice_of_a_canceled_payment_needs_the_confirmed_payment_id( string $confirmed_id, string $amount, string $expected ): void {
+		foreach ( array( '31', '32', '33' ) as $payment_status ) {
+			$order = $this->order( 'paygent_paidy', 'processing' );
+			$order->update_meta_data( '_paygent_payment_id', $confirmed_id );
+			$order->save();
+
+			$order = $this->notify( $order, $payment_status, $amount );
+
+			$this->assertSame( $expected, $order->get_status() );
+			$this->assertCount( 'cancelled' === $expected ? 0 : 1, $this->mismatch_notes( $order ) );
+		}
+	}
+
 	/**
 	 * A partial refund creates a payment with the remaining amount.
 	 */

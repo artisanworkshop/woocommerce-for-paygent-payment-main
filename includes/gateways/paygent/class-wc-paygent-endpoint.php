@@ -583,9 +583,16 @@ class WC_Paygent_Endpoint {
 
 		// The amount and the order number are handed to Paidy in the browser, so
 		// an accepted payment does not have to be the payment of this order.
-		$mismatch = '';
+		$mismatch   = '';
+		$payment_id = (string) $order->get_meta( '_paygent_payment_id' );
 		if ( 'paygent_paidy' !== $order->get_payment_method() ) {
 			$mismatch = 'payment_method';
+		} elseif ( 'cancelled' === $status && '' !== $payment_id ) {
+			// Only the end of the confirmed payment cancels the order, whatever
+			// its total is by now.
+			if ( (string) ( $get_array['payment_id'] ?? '' ) !== $payment_id ) {
+				$mismatch = 'payment_id';
+			}
 		} elseif ( ! WC_Paygent_Payment_Verifier::is_same_amount( $get_array['payment_amount'] ?? '', $order->get_total() ) ) {
 			$mismatch = 'payment_amount';
 		}

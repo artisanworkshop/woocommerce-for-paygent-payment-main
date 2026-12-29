@@ -47,6 +47,7 @@ class DigitalPaymentWebhookTest extends TestCase {
 		$order = $this->make_order();
 		$order->shouldReceive( 'get_payment_method' )->andReturn( 'paygent_paidy' );
 		$order->shouldReceive( 'get_total' )->andReturn( '1000.00' );
+		$order->shouldReceive( 'get_meta' )->with( '_paygent_payment_id' )->andReturn( '' );
 		if ( 'not_set' === $expected ) {
 			$order->shouldNotReceive( 'update_status' );
 		} else {
