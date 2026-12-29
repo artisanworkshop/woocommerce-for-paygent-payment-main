@@ -1101,6 +1101,25 @@ class ReturnVerificationTest extends TestCase {
 	}
 
 	/**
+	 * The sale would capture the amount that was authorized, not the new total.
+	 */
+	public function test_paidy_order_with_a_changed_total_goes_back_on_hold_when_completed(): void {
+		$gateway = $this->gateway( 'paygent_paidy' );
+		$order   = $this->order( 'paygent_paidy' );
+		$this->apply( $order, '5001', '20', array( 'paidy_payment_id' => 'pay_1' ) );
+		$this->visit( $gateway, $order );
+		$order = $this->reload( $order );
+		$order->set_total( '800' );
+		$order->save();
+
+		$order->update_status( 'completed' );
+
+		$this->assertSame( array( '094', '094' ), $this->paygent->kinds() );
+		$this->assertSame( 'on-hold', $this->reload( $order )->get_status() );
+		$this->assertStringContainsString( 'does not match this order (payment_amount)', $this->notes( $order ) );
+	}
+
+	/**
 	 * The customer comes back, the store completes the order and refunds it twice.
 	 */
 	public function test_paidy_payment_is_named_the_same_way_from_the_return_to_the_refunds(): void {

@@ -260,8 +260,8 @@ class WC_Gateway_Paygent_Request {
 				// one sent on application, so it must go through the shared resolver.
 				$send_data['trading_id'] = $this->get_paygent_trading_id( $order, ! empty( $send_data['payment_id'] ) );
 			}
-			// Set Site ID.
-			if ( '1' !== $this->site_id ) {
+			// Set Site ID. Paidy payments cannot have one.
+			if ( '1' !== $this->site_id && '341' !== $telegram_kind ) {
 				$send_data['site_id'] = $this->site_id;
 			}
 			// A completion may run after Paygent already captured the payment or

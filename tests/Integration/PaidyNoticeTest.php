@@ -135,6 +135,22 @@ class PaidyNoticeTest extends TestCase {
 	}
 
 	/**
+	 * A sale that timed out at Paygent is reported as "requesting sales" (30) later.
+	 */
+	public function test_late_notice_does_not_move_a_completed_order_back(): void {
+		foreach ( array( '20', '30' ) as $payment_status ) {
+			$order = $this->order( 'paygent_paidy', 'completed' );
+			\WC_Paygent_Payment_Verifier::set_confirmed_payment_id( $order, '5001' );
+			$order->save();
+
+			$order = $this->notify( $order, $payment_status, '1000' );
+
+			$this->assertSame( 'completed', $order->get_status() );
+			$this->assertSame( array(), $this->mismatch_notes( $order ) );
+		}
+	}
+
+	/**
 	 * A partial refund creates a payment with the remaining amount.
 	 */
 	public function test_notice_after_a_partial_refund_adds_no_warning(): void {

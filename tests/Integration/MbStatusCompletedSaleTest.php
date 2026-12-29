@@ -86,9 +86,12 @@ class MbStatusCompletedSaleTest extends TestCase {
 			'Precondition: MB gateway must not define paymentaction.'
 		);
 
+		$this->fake_request->site_id = '2';
+
 		$this->gateway->order_mb_status_completed( $this->order->get_id() );
 
 		$this->assertSame( array( '094', '101' ), array_column( $this->fake_request->sent, 'kind' ), 'Status is checked first, then the sale telegram is sent.' );
+		$this->assertSame( '2', $this->fake_request->sent[1]['data']['site_id'] );
 		$this->assertSame( '48325757', $this->fake_request->sent[1]['data']['payment_id'] );
 		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
 

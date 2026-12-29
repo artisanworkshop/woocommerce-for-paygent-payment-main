@@ -27,10 +27,12 @@ class PaidySaleTest extends TestCase {
 		}
 		$this->request = new class() extends \WC_Gateway_Paygent_Request {
 			public $sent    = array();
+			public $fields  = array();
 			public $sale    = array( 'result' => '0' );
 			public $payment = array();
 			public function send_paygent_request( $test_mode, $order, $telegram_kind, $send_data, $debug = 'yes' ) {
 				$this->sent[] = array( $telegram_kind, $send_data['payment_id'], $send_data['trading_id'] );
+				$this->fields[ $telegram_kind ] = array_keys( $send_data );
 				if ( '341' === $telegram_kind ) {
 					return $this->sale;
 				}
@@ -86,6 +88,17 @@ class PaidySaleTest extends TestCase {
 
 		$id = (string) $this->order->get_id();
 		$this->assertSame( array( array( '094', '', $id ), array( '341', '', $id ) ), $this->request->sent );
+	}
+
+	/**
+	 * Paygent: "PaidyではサイトIDを指定できません".
+	 */
+	public function test_sale_has_no_site_id(): void {
+		$this->request->site_id = '2';
+
+		$this->complete();
+
+		$this->assertSame( array( 'payment_id', 'trading_id' ), $this->request->fields['341'] );
 	}
 
 	/**
