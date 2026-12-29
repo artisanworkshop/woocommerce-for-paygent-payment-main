@@ -157,7 +157,7 @@ class PaidyRefundTest extends TestCase {
 	 */
 	public function test_refund_that_is_not_whole_yen_is_refused(): void {
 		foreach ( array( 'processing', 'completed' ) as $status ) {
-			foreach ( array( '0', '0.5', '300.4', '999.50' ) as $amount ) {
+			foreach ( array( '0', '0.5', '300.4', '300.0005', '999.50', '999.9995' ) as $amount ) {
 				$result = $this->refund( $status, $amount );
 				$this->assertInstanceOf( \WP_Error::class, $result );
 				$this->assertStringContainsString( 'whole number of yen', $result->get_error_message() );
