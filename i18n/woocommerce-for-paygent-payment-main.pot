@@ -3015,3 +3015,49 @@ msgstr ""
 #: src/blocks/paygent-mccc/index.js:213
 msgid "Multi-currency credit card"
 msgstr ""
+
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:123
+msgid "We are confirming your payment. If your order is not updated after a while, please contact the store."
+msgstr ""
+
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:223
+msgid "the order changed during the check"
+msgstr ""
+
+#. translators: %s: reason.
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:242
+#, php-format
+msgid "Paygent has not confirmed the payment for this order yet (%s). The order status was left unchanged. The payment will be checked again automatically."
+msgstr ""
+
+#. translators: %s: reason.
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:245
+#, php-format
+msgid "The payment for this order could not be confirmed at Paygent (%s). The order status was left unchanged. Please check the payment on the Paygent admin site."
+msgstr ""
+
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:293
+msgid "no application for this order is recorded"
+msgstr ""
+
+#. translators: %s: Paygent error code.
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:418
+#, php-format
+msgid "inquiry error: %s"
+msgstr ""
+
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:422
+msgid "no payment was found"
+msgstr ""
+
+#. translators: %s: field name.
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:642
+#, php-format
+msgid "the payment does not match this order: %s"
+msgstr ""
+
+#. translators: %s: Paygent status code.
+#: includes/gateways/paygent/includes/class-wc-paygent-payment-verifier.php:653
+#, php-format
+msgid "status at Paygent: %s"
+msgstr ""
