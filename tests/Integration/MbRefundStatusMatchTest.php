@@ -206,4 +206,190 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertTrue( $result );
 		$this->assertSame( array( '094', '103' ), array_column( $this->fake_request->sent, 'kind' ) );
 	}
+
+	// -------------------------------------------------------------------------
+	// Renewal orders: Subscriptions copies _paygent_order_id from an earlier
+	// order, so 102 / 103 may only be sent for a payment that is provably the
+	// renewal's own. No Subscriptions function is stubbed here, because the
+	// orders stay when Subscriptions is deactivated.
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Turn the fixture into a renewal order without a transaction ID.
+	 *
+	 * @param string $paygent_order_id The _paygent_order_id meta, or '' for none.
+	 */
+	private function make_renewal_order( string $paygent_order_id ): void {
+		$this->order->update_meta_data( '_subscription_renewal', '999999' );
+		$this->order->set_transaction_id( '' );
+		$this->order->delete_meta_data( '_paygent_order_id' );
+		if ( '' !== $paygent_order_id ) {
+			$this->order->update_meta_data( '_paygent_order_id', $paygent_order_id );
+		}
+		$this->order->save();
+
+		// Refundable at Paygent, so nothing but the guard can stop the refund.
+		$this->fake_request->responses['094'] = $this->inquiry_response( '21' );
+		$this->fake_request->responses['102'] = array(
+			'result'       => '0',
+			'result_array' => array( array() ),
+		);
+		$this->fake_request->responses['103'] = array(
+			'result'       => '0',
+			'result_array' => array(
+				array(
+					'payment_id'      => '48325999',
+					'base_payment_id' => '48325776',
+				),
+			),
+		);
+	}
+
+	private function assert_refund_is_refused_without_telegram( string $amount ): void {
+		$result = $this->gateway->process_refund( $this->order->get_id(), $amount );
+
+		$this->assertSame( array(), array_column( $this->fake_request->sent, 'kind' ), 'Nothing may be sent for a payment that is not provably its own.' );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertStringContainsString( 'Nothing was sent to Paygent', $result->get_error_message() );
+		$notes = wc_get_order_notes( array( 'order_id' => $this->order->get_id() ) );
+		$this->assertStringContainsString( 'Nothing was sent to Paygent', $notes[0]->content );
+	}
+
+	public function test_full_refund_of_renewal_with_inherited_trading_id_is_refused(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_partial_refund_of_renewal_with_inherited_trading_id_is_refused(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->assert_refund_is_refused_without_telegram( '10' );
+	}
+
+	public function test_refund_of_renewal_without_trading_id_is_refused(): void {
+		$this->make_renewal_order( '' );
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_refund_of_renewal_with_inherited_owner_is_refused(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_refund_of_renewal_is_refused_when_trading_id_only_looks_like_own(): void {
+		// Without a record of who applied, "shop2" + order 20 reads the same as
+		// "shop" + order 220. A wrong cancellation cannot be undone.
+		$this->make_renewal_order( 'wcpg' . $this->order->get_id() );
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_refund_of_renewal_paid_by_its_own_application_sends_cancel_telegram(): void {
+		$own_trading_id = 'wcpg' . $this->order->get_id();
+		$this->make_renewal_order( $own_trading_id );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() );
+		$this->order->save();
+
+		$result = $this->gateway->process_refund( $this->order->get_id(), $this->order->get_total() );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $own_trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_refund_of_renewal_with_transaction_id_only_is_refused(): void {
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->set_transaction_id( '48325776' );
+		$this->order->save();
+		$this->assert_refund_is_refused_without_telegram( $this->order->get_total() );
+	}
+
+	public function test_refund_of_renewal_with_own_application_and_transaction_id_sends_both(): void {
+		$this->make_renewal_order( 'wcpg' . $this->order->get_id() );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() );
+		$this->order->set_transaction_id( '48325776' );
+		$this->order->save();
+
+		$result = $this->gateway->process_refund( $this->order->get_id(), $this->order->get_total() );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( '48325776', $this->fake_request->sent[1]['data']['payment_id'] );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_refund_of_one_time_order_without_owner_record_sends_cancel_telegram(): void {
+		// An order applied for by 3.0.1 or older whose customer never came back
+		// has neither a transaction ID nor an owner. Only renewals inherit
+		// another order's trading ID, so this one stays refundable.
+		$trading_id = 'wcpg' . $this->order->get_id();
+		$this->make_renewal_order( $trading_id );
+		$this->order->delete_meta_data( '_subscription_renewal' );
+		$this->order->save();
+
+		$result = $this->gateway->process_refund( $this->order->get_id(), $this->order->get_total() );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( $trading_id, $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	/**
+	 * Run the au application sent on the way back from the au ID check. It ends
+	 * with a redirect and exit, so the redirect is turned into an exception.
+	 *
+	 * @param string $telegram_kind 100 (one-time) or 120 (subscription).
+	 */
+	private function apply_by_au( string $telegram_kind ): void {
+		$this->gateway->prefix_order = 'wcpg';
+		$this->order->update_meta_data( '_career_type', 'au' );
+		$this->order->save();
+		$this->fake_request->responses[ $telegram_kind ] = array(
+			'result'       => '0',
+			'result_array' => array( array( 'redirect_url' => 'https://connect.auone.jp/pay' ) ),
+		);
+
+		$stop = static function () {
+			throw new \RuntimeException( 'redirected' );
+		};
+		add_filter( 'wp_redirect', $stop );
+		$_GET['open_id']       = 'open-id';
+		$_GET['telegram_kind'] = $telegram_kind;
+		try {
+			$this->gateway->mb_check_open_id( $this->order->get_id() );
+			$this->fail( 'Precondition: the customer is sent to au.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirected', $e->getMessage() );
+		} finally {
+			unset( $_GET['open_id'], $_GET['telegram_kind'] );
+			remove_filter( 'wp_redirect', $stop );
+		}
+		$this->assertSame( array( $telegram_kind ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->fake_request->sent = array();
+		$this->order              = wc_get_order( $this->order->get_id() );
+	}
+
+	public function test_refund_of_renewal_paid_by_au_sends_cancel_telegram(): void {
+		// The customer never comes back to the thank you page, so there is no
+		// transaction ID. The application has to replace the inherited values.
+		$this->make_renewal_order( 'wcpg' . ( $this->order->get_id() - 1 ) );
+		$this->order->update_meta_data( '_paygent_applied_order_id', $this->order->get_id() - 1 );
+		$this->order->save();
+		$this->apply_by_au( '100' );
+		$this->fake_request->responses['094'] = $this->inquiry_response( '40', '4' );
+
+		$result = $this->gateway->process_refund( $this->order->get_id(), $this->order->get_total() );
+
+		$this->assertTrue( $result );
+		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assertSame( 'wcpg' . $this->order->get_id(), $this->fake_request->sent[1]['data']['trading_id'] );
+	}
+
+	public function test_au_subscription_application_records_no_one_time_payment(): void {
+		$this->make_renewal_order( '' );
+		$this->apply_by_au( '120' );
+
+		$this->assertSame( '', $this->order->get_meta( '_paygent_order_id' ) );
+		$this->assertSame( '', $this->order->get_meta( '_paygent_applied_order_id' ) );
+	}
 }

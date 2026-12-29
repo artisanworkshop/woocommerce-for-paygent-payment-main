@@ -1953,6 +1953,10 @@ msgstr ""
 msgid "Payment has failed. Please try again."
 msgstr ""
 
+#: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:913
+msgid "This renewal order cannot be refunded from here, because the plugin cannot confirm which Paygent payment belongs to it. Nothing was sent to Paygent. Please cancel the payment for this renewal on the Paygent admin site, then record the refund with the manual refund button."
+msgstr ""
+
 #: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:961
 msgid "au Easy Payment allows only full refunds after capture (40). Partial refunds are only possible while the payment is authorized (20)."
 msgstr ""
