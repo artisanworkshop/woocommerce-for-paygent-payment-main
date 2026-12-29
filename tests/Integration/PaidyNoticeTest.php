@@ -107,6 +107,17 @@ class PaidyNoticeTest extends TestCase {
 		}
 	}
 
+	public function test_sale_of_the_confirmed_payment_still_needs_the_order_total(): void {
+		$order = $this->order( 'paygent_paidy', 'processing' );
+		$order->update_meta_data( '_paygent_payment_id', '5001' );
+		$order->save();
+
+		$order = $this->notify( $order, '40', '400' );
+
+		$this->assertSame( 'processing', $order->get_status() );
+		$this->assertCount( 1, $this->mismatch_notes( $order ) );
+	}
+
 	/**
 	 * A partial refund creates a payment with the remaining amount.
 	 */
