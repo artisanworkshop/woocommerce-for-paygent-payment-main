@@ -927,11 +927,14 @@ window.onload = send_form_submit;
 	 * on captures, this never guesses from the text of the trading ID: refusing
 	 * a refund is visible and the store can still cancel on the Paygent site.
 	 *
+	 * The renewal is read from the order itself, because the order and its
+	 * copied metas stay when Subscriptions is deactivated.
+	 *
 	 * @param WC_Order $order Order object.
 	 * @return bool
 	 */
 	private function is_renewal_with_unproven_payment( $order ) {
-		if ( ! function_exists( 'wcs_order_contains_renewal' ) || ! wcs_order_contains_renewal( $order ) ) {
+		if ( ! $order->get_meta( '_subscription_renewal' ) ) {
 			return false;
 		}
 		// Subscriptions never copies the transaction ID to a renewal.
@@ -1094,8 +1097,9 @@ window.onload = send_form_submit;
 	 * customer never came back to the thank you page, its own order ID in
 	 * _paygent_applied_order_id. That meta is written together with
 	 * _paygent_order_id, so a copy inherited from another order names that
-	 * order. An au application sent by 3.0.1 or older stored neither, but it is
-	 * captured on approval (sales_flg = 1) and accepts no 101 anyway.
+	 * order. An au application that 3.0.1 or older sent right after the
+	 * customer's au ID check stored neither, but it is captured on approval
+	 * (sales_flg = 1) and accepts no 101 anyway.
 	 *
 	 * @param WC_Order $order Order object.
 	 * @return bool

@@ -27,8 +27,6 @@ class MbRefundStatusMatchTest extends TestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		require_once __DIR__ . '/subscriptions-stubs.php';
-
 		if ( ! class_exists( '\WC_Gateway_Paygent_MB' ) ) {
 			require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-gateway-paygent-mb.php';
 		}
@@ -212,7 +210,8 @@ class MbRefundStatusMatchTest extends TestCase {
 	// -------------------------------------------------------------------------
 	// Renewal orders: Subscriptions copies _paygent_order_id from an earlier
 	// order, so 102 / 103 may only be sent for a payment that is provably the
-	// renewal's own.
+	// renewal's own. No Subscriptions function is stubbed here, because the
+	// orders stay when Subscriptions is deactivated.
 	// -------------------------------------------------------------------------
 
 	/**
