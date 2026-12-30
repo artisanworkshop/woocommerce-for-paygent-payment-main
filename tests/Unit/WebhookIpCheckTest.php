@@ -16,8 +16,12 @@ class WebhookIpCheckTest extends TestCase {
 	/** @var \WC_Paygent_Endpoint */
 	private $endpoint;
 
+	/** @var array Copy of $_SERVER, restored after each test. */
+	private $server;
+
 	protected function setUp(): void {
 		parent::setUp();
+		$this->server = $_SERVER;
 
 		Functions\when( 'get_option' )->justReturn( '' );
 		Functions\when( 'register_rest_route' )->justReturn( true );
@@ -25,6 +29,55 @@ class WebhookIpCheckTest extends TestCase {
 		require_once dirname( __DIR__, 2 ) . '/includes/gateways/paygent/class-wc-paygent-endpoint.php';
 
 		$this->endpoint = new \WC_Paygent_Endpoint();
+	}
+
+	protected function tearDown(): void {
+		$_SERVER = $this->server;
+		parent::tearDown();
+	}
+
+	/**
+	 * Call the real permission callback as if the request came from $remote_addr.
+	 *
+	 * @param string $remote_addr Address of the sender.
+	 * @param int    $log_entries Number of log entries the call must write.
+	 * @return mixed Return value of the callback.
+	 */
+	private function call_permission_callback( string $remote_addr, int $log_entries ) {
+		$_SERVER = array( 'REMOTE_ADDR' => $remote_addr );
+
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'wp_unslash' )->returnArg();
+
+		$logger = \Mockery::mock();
+		$logger->shouldReceive( 'info' )->times( $log_entries );
+		Functions\when( 'wc_get_logger' )->justReturn( $logger );
+
+		$request = \Mockery::mock();
+		$request->shouldReceive( 'get_headers' )->andReturn( array( 'host' => array( 'shop.example' ) ) );
+
+		return $this->endpoint->paygent_permission_callback( $request );
+	}
+
+	/**
+	 * A refused request is logged on the site only. Its headers and the server
+	 * variables must not be mailed to anyone (WordPress.org guideline 7).
+	 */
+	public function test_refused_request_is_logged_and_never_mailed(): void {
+		// Only code that prepares a mail needs these two; they let such code reach wp_mail().
+		Functions\when( 'get_transient' )->justReturn( false );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'wp_mail' )->alias(
+			function ( $to ) {
+				$this->fail( 'A refused request was mailed to ' . $to );
+			}
+		);
+
+		$this->assertFalse( $this->call_permission_callback( '203.0.113.9', 1 ) );
+	}
+
+	public function test_request_from_paygent_is_permitted_without_a_log_entry(): void {
+		$this->assertTrue( $this->call_permission_callback( '27.110.52.4', 0 ) );
 	}
 
 	/**
