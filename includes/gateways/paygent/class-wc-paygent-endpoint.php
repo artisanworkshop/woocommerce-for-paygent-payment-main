@@ -149,7 +149,7 @@ class WC_Paygent_Endpoint {
 	 * @param WP_REST_Request $request Request object.
 	 * @return bool True if the request is permitted, false otherwise.
 	 */
-	public function paygent_permission_callback( $request ) {
+	public function paygent_permission_callback( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Passed by the REST API.
 		$is_permitted_ips = apply_filters(
 			'paygent_permitted_ips',
 			array(
@@ -200,31 +200,6 @@ class WC_Paygent_Endpoint {
 					'source'    => 'paygent-endpoint',
 				)
 			);
-			if ( get_transient( 'paygent_ip_permission_error_sent' ) ) {
-				return false;
-			}
-
-			$to           = 'wp-admin@artws.info';
-			$subject      = 'Paygent IP permission error';
-			$message      = 'Paygent IP permission error occurred. Please check the IP address settings in the Paygent plugin settings.' . "\n\n" .
-			'Remote IP: ' . $remote_ip . "\n\n";
-			$headers      = $request->get_headers();
-			$request_data = '';
-			foreach ( $headers as $key => $value ) {
-				$value_str     = is_array( $value ) ? implode( ', ', $value ) : $value;
-				$request_data .= esc_html( "$key: $value_str\n" );
-			}
-			$message    .= "\nRequest Data:\n" . $request_data;
-			$server_info = '';
-			foreach ( $_SERVER as $key => $value ) {
-				$clean_value  = is_array( $value ) ? wp_json_encode( $value ) : (string) $value;
-				$server_info .= "$key: $clean_value\n";
-			}
-			$message .= "\nServer Information:\n" . $server_info;
-			$headers  = array( 'Content-Type: text/plain; charset=UTF-8' );
-			wp_mail( $to, $subject, $message, $headers );
-
-			set_transient( 'paygent_ip_permission_error_sent', true, 1440 * MINUTE_IN_SECONDS );
 		}
 
 		return $is_permitted;
