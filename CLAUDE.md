@@ -20,11 +20,16 @@ Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.2）�
   PR は `gh pr create --repo artisanworkshop/woocommerce-for-paygent-payment-main --head shoheitanaka:<branch> --base trunk`
 - ドキュメントだけの更新もフォークの `trunk` にコミットし、`trunk` から upstream へ PR を出す（PR #42・#45）。
   それが upstream に入る前に作業ブランチを切ると、その PR に混入する（PR #46 に #45 のコミットが入った）
+- `docs/manual/*.md` を直しても、同じ場所の PDF 版は変わらない。直したら PDF も作り直す
+- セキュリティの修正は公開の PR にせず、GitHub のセキュリティ情報の下書きに付けた非公開フォークで行う。そこでは CI が動かないので、
+  単体・結合・E2E・phpcs を手元で流し、マージ後に `trunk` の CI を確かめる。公開するまで、公開の issue・PR・文書・コミットに手口を書かない
 - Codex は push では自動レビューしない。PR に `@codex review` とコメントして依頼する（dev-cycle は `--request-codex`）
 - `@playwright/test` は `~1.64.1` に留める（1.65 以降は CI の Node 20 でテストされていない）。上げるときは workflow の `node-version` も上げる
 - リリース用の `release/<ver>` ブランチとタグは、フォークではなく upstream に直接 push する
   （タグの push は、ユーザーが明示的に指示したときだけ）。`Tested up to` の根拠は、
   CI の結合テストのログにある `Bootstrap OK — WordPress x + WooCommerce y loaded.`
+- タグの push だけでは店に届かない。WordPress.org でのリリースの承認（ユーザーが行う）が要り、更新の案内が店に出るのは承認の約 6 時間後
+  （3.0.1・3.0.2）。GitHub Release は本文が空で作られるので、`readme.txt` の changelog を入れる
 
 ## ファイル構成
 
@@ -171,6 +176,8 @@ Artisan Workshop の各プラグインが同梱する PHP 脆弱性の通知（I
 - **入力**: `sanitize_text_field()` / `absint()` / `wp_unslash()` 等でサニタイズ
 - **出力**: `esc_html()` / `esc_attr()` / `wp_kses_post()` でエスケープ
 - **nonce**: フォーム送信は必ず nonce 検証
+- **外部への送信**: 店やリクエストの情報を、開発元を含む外部へ送らない（WordPress.org ガイドライン 7。PR #68 でメール送信を削除）。
+  調査用の記録は店の WooCommerce ログに残す
 - 最低対応は WP 5.0。それより後に入った API（`gettext_{$domain}` 5.5、`WP_Translation_File` 6.5 など）は
   フォールバックを用意する。古い版の挙動は `gh api 'repos/WordPress/WordPress/contents/<path>?ref=5.0'` で
   実ソースを確かめる（PR #46 で bot の誤検知 2 件をこれで判定）
@@ -333,7 +340,8 @@ Paidy だけは、この欄に Paidy 側の ID（`pay_…`）が入り、Paygent
   `.mo` は `msgfmt` で生成
 - `i18n/*.json` は `.distignore` で配布除外（ローカル開発用）。本番翻訳は
   translate.wordpress.org の言語パックが配信する。GlotPress の原文は SVN から取り込まれるので、
-  **タグ push のデプロイ後、原文数が増えたのを確かめてから ja.po をインポートする**（怠ると新規文字列が英語のままになる）
+  **WordPress.org でリリースを承認した後、原文数が増えたのを確かめてからインポートする**（怠ると新規文字列が英語のままになる）。
+  未翻訳の分だけの `.po` を作って取り込むと、サイト側の既存の訳を変えずに済む
 - `i18n/*.mo` は配布する（共通PHPセキュリティ通知が、言語パックに無い訳を同梱 `.mo` から補うため。Issue #44）。
   `.po` と食い違わないよう、文字列の追加は wp-i18n スキルの `po-add-entry.py` か `msgfmt` で `.mo` まで更新する
 - Block JS の翻訳は抽象クラスの `set_script_translations()` ヘルパーで読み込む。
