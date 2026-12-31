@@ -184,19 +184,7 @@ class WC_Paygent_Payment_Verifier {
 				return true;
 			}
 			if ( isset( $result['payment'] ) && self::is_same_amount( $order_total, $order->get_total() ) ) {
-				$order->update_meta_data(
-					self::STATE_META,
-					array(
-						'order_id'     => $order->get_id(),
-						'is_confirmed' => true,
-					)
-				);
-				// WooCommerce sets no paid date when an order without shipping goes to
-				// processing, and is_unpaid() relies on the date.
-				if ( ! $order->get_date_paid( 'edit' ) ) {
-					$order->set_date_paid( time() );
-				}
-				$gateway->complete_verified_payment( $order, $result['payment'] );
+				self::complete( $gateway, $order, $result['payment'] );
 				return true;
 			}
 			if ( self::is_unpaid( $order ) ) {
@@ -208,6 +196,101 @@ class WC_Paygent_Payment_Verifier {
 		} finally {
 			self::unlock( $order_id );
 		}
+	}
+
+	/**
+	 * Inquire about the payment of an unpaid order after a payment notice.
+	 *
+	 * Unlike the customer's return, anyone can cause this check. It leaves no
+	 * trace on the order unless the payment is confirmed, so that it cannot use
+	 * up the automatic checks that follow the return.
+	 *
+	 * @param object $gateway    Payment gateway.
+	 * @param int    $order_id   Order ID.
+	 * @param string $payment_id Unverified payment ID from the notice.
+	 * @return array Empty when nothing is left to do, otherwise a failure().
+	 */
+	public static function check_notice( $gateway, $order_id, $payment_id ) {
+		if ( ! self::lock( $order_id ) ) {
+			return self::failure( 'locked', true );
+		}
+		try {
+			$order = self::get_fresh_order( $order_id );
+			if ( ! $order || ! self::needs_check( $order, $gateway ) ) {
+				return array();
+			}
+			$order_total = $order->get_total();
+			$result      = self::inquire( $gateway, $order, $payment_id );
+
+			$order = self::get_fresh_order( $order_id );
+			if ( ! $order || ! self::needs_check( $order, $gateway ) ) {
+				return array();
+			}
+			if ( ! isset( $result['payment'] ) ) {
+				return $result;
+			}
+			if ( ! self::is_same_amount( $order_total, $order->get_total() ) ) {
+				return self::mismatch( 'order_total' );
+			}
+			self::complete( $gateway, $order, $result['payment'] );
+			return array();
+		} finally {
+			self::unlock( $order_id );
+		}
+	}
+
+	/**
+	 * Move an unpaid order forward when an answer about a payment (094) matches it.
+	 *
+	 * The caller holds the lock and has read the order after the inquiry.
+	 *
+	 * @param object   $gateway Payment gateway.
+	 * @param WC_Order $order   Order object.
+	 * @param array    $row     Inquiry response.
+	 * @return array Empty when the order moved forward, otherwise a failure().
+	 */
+	public static function confirm_payment( $gateway, $order, $row ) {
+		$rule    = $gateway->get_payment_verification_rule( $order );
+		$failure = array();
+		foreach ( self::get_applications_to_check( $order, $rule, (string) ( $row['payment_id'] ?? '' ) ) as $application ) {
+			if ( '120' === $application['telegram_kind'] ) {
+				continue;
+			}
+			$result = self::match_one_time( $order, $rule, $application, $row );
+			if ( isset( $result['payment'] ) ) {
+				self::complete( $gateway, $order, $result['payment'] );
+				return array();
+			}
+			// The reason of the application that the payment belongs to says the most.
+			if ( ! $failure || (string) ( $row['payment_id'] ?? '' ) === $application['payment_id'] ) {
+				$failure = $result;
+			}
+		}
+		return $failure ? $failure : self::mismatch( 'trading_id' );
+	}
+
+	/**
+	 * Move the order forward with a payment that Paygent confirmed.
+	 *
+	 * @param object   $gateway Payment gateway.
+	 * @param WC_Order $order   Order object.
+	 * @param array    $payment Confirmed payment.
+	 * @return void
+	 */
+	private static function complete( $gateway, $order, $payment ) {
+		$order->update_meta_data(
+			self::STATE_META,
+			array(
+				'order_id'     => $order->get_id(),
+				'is_confirmed' => true,
+			)
+		);
+		// WooCommerce sets no paid date when an order without shipping goes to
+		// processing, and is_unpaid() relies on the date.
+		if ( ! $order->get_date_paid( 'edit' ) ) {
+			$order->set_date_paid( time() );
+		}
+		$gateway->complete_verified_payment( $order, $payment );
 	}
 
 	/**
@@ -312,10 +395,19 @@ class WC_Paygent_Payment_Verifier {
 				'trading_id' => $application['trading_id'],
 			)
 		);
-		if ( isset( $row['reason'] ) ) {
-			return $row;
-		}
+		return isset( $row['reason'] ) ? $row : self::match_one_time( $order, $rule, $application, $row );
+	}
 
+	/**
+	 * Compare an answer about a one-time payment (094) with an application.
+	 *
+	 * @param WC_Order $order       Order object.
+	 * @param array    $rule        Verification rule of the gateway.
+	 * @param array    $application Application to check.
+	 * @param array    $row         Inquiry response.
+	 * @return array See inquire().
+	 */
+	private static function match_one_time( $order, $rule, $application, $row ) {
 		$mismatch = self::find_mismatch( $order, $application, $row );
 		if ( ! $mismatch && (int) ( $row['payment_type'] ?? 0 ) !== $rule['payment_type'] ) {
 			$mismatch = 'payment_type';
@@ -409,17 +501,21 @@ class WC_Paygent_Payment_Verifier {
 	 * @param WC_Order $order         Order object.
 	 * @param string   $telegram_kind Telegram kind.
 	 * @param array    $send_data     Send data.
-	 * @return array First row of the response, or a failure().
+	 * @return array First row of the response, or a failure(). 'is_unknown' tells
+	 *               whether Paygent answered that there is no such payment (13001).
 	 */
-	private static function send_inquiry( $gateway, $order, $telegram_kind, $send_data ) {
+	public static function send_inquiry( $gateway, $order, $telegram_kind, $send_data ) {
 		$response = $gateway->paygent_request->send_paygent_request( $gateway->test_mode, $order, $telegram_kind, $send_data, $gateway->debug );
 		if ( ! isset( $response['result'] ) || '0' !== (string) $response['result'] ) {
+			$code = sanitize_text_field( $response['responseCode'] ?? '' );
 			// translators: %s: Paygent error code.
-			return self::failure( sprintf( __( 'inquiry error: %s', 'woocommerce-for-paygent-payment-main' ), sanitize_text_field( $response['responseCode'] ?? '' ) ), true );
+			$failure = self::failure( sprintf( __( 'inquiry error: %s', 'woocommerce-for-paygent-payment-main' ), $code ), true );
+			return array_merge( $failure, array( 'is_unknown' => '13001' === $code ) );
 		}
 		// An inquiry without a match can be answered with result 0 and no data.
 		if ( empty( $response['result_array'][0] ) || ! is_array( $response['result_array'][0] ) ) {
-			return self::failure( __( 'no payment was found', 'woocommerce-for-paygent-payment-main' ), true );
+			$failure = self::failure( __( 'no payment was found', 'woocommerce-for-paygent-payment-main' ), true );
+			return array_merge( $failure, array( 'is_unknown' => false ) );
 		}
 		return $response['result_array'][0];
 	}
@@ -503,7 +599,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param WC_Order $order Order object.
 	 * @return array
 	 */
-	private static function get_own_applications( $order ) {
+	public static function get_own_applications( $order ) {
 		$own          = array();
 		$applications = $order->get_meta( self::APPLICATIONS_META );
 		foreach ( is_array( $applications ) ? $applications : array() as $application ) {
@@ -568,7 +664,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param WC_Order $order Order object.
 	 * @return bool
 	 */
-	private static function is_unpaid( $order ) {
+	public static function is_unpaid( $order ) {
 		return $order->has_status( array( 'pending', 'on-hold', 'failed', 'cancelled' ) ) && ! $order->get_date_paid( 'edit' );
 	}
 
@@ -686,7 +782,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param int $order_id Order ID.
 	 * @return WC_Order|false
 	 */
-	private static function get_fresh_order( $order_id ) {
+	public static function get_fresh_order( $order_id ) {
 		clean_post_cache( $order_id );
 		// Only the HPOS data store has this method; others ignore the call.
 		WC_Data_Store::load( 'order' )->clear_cached_data( array( $order_id ) );
@@ -706,7 +802,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param int $order_id Order ID.
 	 * @return bool False when another check is still running.
 	 */
-	private static function lock( $order_id ) {
+	public static function lock( $order_id ) {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WordPress has no API for database locks.
 		$result = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, 5 )', self::get_lock_name( $order_id ) ) );
@@ -720,7 +816,7 @@ class WC_Paygent_Payment_Verifier {
 	 * @param int $order_id Order ID.
 	 * @return void
 	 */
-	private static function unlock( $order_id ) {
+	public static function unlock( $order_id ) {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WordPress has no API for database locks.
 		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', self::get_lock_name( $order_id ) ) );

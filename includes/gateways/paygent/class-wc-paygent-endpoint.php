@@ -37,7 +37,9 @@ class WC_Paygent_Endpoint {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'paygent_check_webhook' ),
-				'permission_callback' => array( $this, 'paygent_permission_callback' ),
+				// Paygent has no credentials to send. Notices that do not come from
+				// its addresses are checked with an inquiry before they are used.
+				'permission_callback' => '__return_true',
 			)
 		);
 	}
@@ -49,13 +51,21 @@ class WC_Paygent_Endpoint {
 	 * @return void
 	 */
 	public function paygent_check_webhook( $request ) {
+		if ( ! $this->is_sent_by_paygent() ) {
+			$notice = array();
+			parse_str( substr( $request->get_body(), 0, 4096 ), $notice );
+			// Sites that display PHP messages would send them ahead of the result.
+			ob_start();
+			WC_Paygent_Notice_Verifier::handle( $notice, self::get_remote_ip() );
+			ob_end_clean();
+			$this->send_result();
+			return;
+		}
+
 		$jp4wc_framework = new Framework\JP4WC_Framework();
 
 		$body_data = $request->get_body();
 		$get_array = $jp4wc_framework->jp4wc_url_to_array( $body_data );
-		// Debug.
-		$message_log = 'This is payment notice from Paygent.' . "\n" . $body_data . "\n";
-		$jp4wc_framework->jp4wc_debug_log( $message_log, true, 'wc-paygent' );
 
 		$payment_status = $get_array['payment_status'];
 		$payment_type   = $get_array['payment_type'];
@@ -81,44 +91,16 @@ class WC_Paygent_Endpoint {
 				}
 				$message_log = 'This is payment notice from Paygent to array' . "\n" . $jp4wc_framework->jp4wc_array_to_message( $get_log_array );
 				$jp4wc_framework->jp4wc_debug_log( $message_log, $debug, 'wc-paygent' );
-				if ( isset( $payment_type ) ) {
-					switch ( $payment_type ) {
-						case 01:// ATM.
-							break;
-						case 02:// Credit Card.
-							$this->paygent_cc_webhook( $order, $get_array );
-							break;
-						case 03:// Convenience store(Number).
-							$this->paygent_cv_webhook( $order, $get_array );
-							break;
-						case 05:// Bank Net.
-							$this->paygent_bn_webhook( $order, $get_array );
-							break;
-						case 06:// Carrier payment.
-							$this->paygent_mb_webhook( $order, $get_array );
-							break;
-						case 22:// Paidy.
-							$this->paygent_paidy_webhook( $order, $get_array );
-							break;
-						case 26:// PayPay.
-							$this->paygent_paypay_webhook( $order, $get_array );
-							break;
-						case 17:// Rakuten Pay.
-							$this->paygent_rakutenpay_webhook( $order, $get_array );
-							break;
-					}
-				}
-				$status_array = $this->paygent_payment_status_array();
-				if ( isset( $status_array[ $payment_status ] ) ) {
-					// translators: %s: payment status.
-					$order->add_order_note( sprintf( __( 'I received a payment information inquiry telegram with a payment status of %s.', 'woocommerce-for-paygent-payment-main' ), $status_array[ $payment_status ] . ':' . $payment_status ) );
-				} else {
-					$order->add_order_note( 'No payment status from paygent. payment_status:' . $payment_status . 'payment_type:' . $payment_type );
+				$this->apply_notice( $order, $get_array );
+				$this->add_status_note( $order, $get_array );
+				if ( $order instanceof WC_Order ) {
+					WC_Paygent_Notice_Verifier::remember( $order, ( $get_array['payment_id'] ?? '' ) . ':' . $payment_status );
 				}
 			} else {
-				// Debug.
-				$message_log = __( 'Trading ID was not received.', 'woocommerce-for-paygent-payment-main' ) . "\n" . $body_data . "\n";
-				$jp4wc_framework->jp4wc_debug_log( $message_log, true, 'wc-paygent' );
+				wc_get_logger()->info(
+					sprintf( 'No order was found for the trading ID "%s" of a payment notice.', sanitize_text_field( $get_array['trading_id'] ) ),
+					array( 'source' => 'paygent-endpoint' )
+				);
 			}
 		} else {
 			// Debug check by Credit Card Payment.
@@ -139,17 +121,87 @@ class WC_Paygent_Endpoint {
 			$jp4wc_framework->jp4wc_debug_log( $message, 'yes', 'wc-paygent' );
 		}
 
-		header( 'Content-type: text/plain; charset=utf-8' );
+		$this->send_result();
+	}
+
+	/**
+	 * Answer that the notice was received. After any other answer, Paygent sends
+	 * the notice again and stops all notices of the merchant for a while.
+	 *
+	 * @return void
+	 */
+	private function send_result() {
+		if ( ! headers_sent() ) {
+			header( 'Content-type: text/plain; charset=utf-8' );
+		}
 		echo 'result=0';
 	}
 
 	/**
-	 * Check if the request is permitted.
+	 * Hand a notice to the handler of its payment type.
 	 *
-	 * @param WP_REST_Request $request Request object.
-	 * @return bool True if the request is permitted, false otherwise.
+	 * @param WC_Order $order     Order object.
+	 * @param array    $get_array Fields of the notice or of an inquiry response.
+	 * @return void
 	 */
-	public function paygent_permission_callback( $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Passed by the REST API.
+	public function apply_notice( $order, $get_array ) {
+		$payment_type = $get_array['payment_type'] ?? null;
+		if ( isset( $payment_type ) ) {
+			switch ( $payment_type ) {
+				case 01:// ATM.
+					break;
+				case 02:// Credit Card.
+					$this->paygent_cc_webhook( $order, $get_array );
+					break;
+				case 03:// Convenience store(Number).
+					$this->paygent_cv_webhook( $order, $get_array );
+					break;
+				case 05:// Bank Net.
+					$this->paygent_bn_webhook( $order, $get_array );
+					break;
+				case 06:// Carrier payment.
+					$this->paygent_mb_webhook( $order, $get_array );
+					break;
+				case 22:// Paidy.
+					$this->paygent_paidy_webhook( $order, $get_array );
+					break;
+				case 26:// PayPay.
+					$this->paygent_paypay_webhook( $order, $get_array );
+					break;
+				case 17:// Rakuten Pay.
+					$this->paygent_rakutenpay_webhook( $order, $get_array );
+					break;
+			}
+		}
+	}
+
+	/**
+	 * Note the payment status on the order.
+	 *
+	 * @param WC_Order $order     Order object.
+	 * @param array    $get_array Fields of the notice or of an inquiry response.
+	 * @return void
+	 */
+	public function add_status_note( $order, $get_array ) {
+		$payment_status = $get_array['payment_status'] ?? '';
+		$status_array   = $this->paygent_payment_status_array();
+		if ( isset( $status_array[ $payment_status ] ) ) {
+			// translators: %s: payment status.
+			$order->add_order_note( sprintf( __( 'I received a payment information inquiry telegram with a payment status of %s.', 'woocommerce-for-paygent-payment-main' ), $status_array[ $payment_status ] . ':' . $payment_status ) );
+		} else {
+			$order->add_order_note( 'No payment status from paygent. payment_status:' . $payment_status . 'payment_type:' . ( $get_array['payment_type'] ?? '' ) );
+		}
+	}
+
+	/**
+	 * Whether the request comes straight from Paygent.
+	 *
+	 * Only the address of the connection counts. Request headers such as
+	 * X-Forwarded-For can be written by anyone.
+	 *
+	 * @return bool
+	 */
+	public function is_sent_by_paygent() {
 		$is_permitted_ips = apply_filters(
 			'paygent_permitted_ips',
 			array(
@@ -158,51 +210,17 @@ class WC_Paygent_Endpoint {
 			)
 		);
 
-		// Get remote IP address from various sources.
-		$remote_ip = '';
+		$remote_ip = self::get_remote_ip();
+		return '' !== $remote_ip && in_array( $remote_ip, $is_permitted_ips, true );
+	}
 
-		// Check REMOTE_ADDR first as it's the most reliable and cannot be spoofed.
-		// Only use X-Real-IP and X-Forwarded-For as fallback methods.
-		if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
-			$remote_ip = sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) );
-		} elseif ( ! empty( $_SERVER['HTTP_X_REAL_IP'] ) ) {
-			$remote_ip = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_REAL_IP'] ) );
-		} elseif ( ! empty( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-			$forwarded_ips = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
-			$remote_ip     = trim( $forwarded_ips[0] );
-		}
-
-		$is_permitted = false;
-
-		if ( ! empty( $remote_ip ) && in_array( $remote_ip, $is_permitted_ips, true ) ) {
-			$is_permitted = true;
-		}
-
-		// X-Forwarded-For is user-controlled and can be spoofed, so it is disabled by default.
-		// Enable only if the site runs behind a trusted reverse proxy via this filter.
-		if ( ! $is_permitted && apply_filters( 'paygent_allow_x_forwarded_for_ip_check', false ) && isset( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) {
-			$forwarded_ips = explode( ',', sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_FORWARDED_FOR'] ) ) );
-			foreach ( $forwarded_ips as $ip ) {
-				$ip = trim( $ip );
-				if ( in_array( $ip, $is_permitted_ips, true ) ) {
-					$is_permitted = true;
-					break;
-				}
-			}
-		}
-
-		if ( ! $is_permitted ) {
-			$wc_logger = wc_get_logger();
-			$wc_logger->info(
-				__( 'Paygent IP permission error.', 'woocommerce-for-paygent-payment-main' ),
-				array(
-					'remote_ip' => $remote_ip,
-					'source'    => 'paygent-endpoint',
-				)
-			);
-		}
-
-		return $is_permitted;
+	/**
+	 * Address of the connection.
+	 *
+	 * @return string
+	 */
+	private static function get_remote_ip() {
+		return isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 	}
 
 	/**
@@ -266,7 +284,7 @@ class WC_Paygent_Endpoint {
 			}
 			$next_status          = '';
 			$current_status_title = $all_statuses[ 'wc-' . $current_status ];
-			$status_title         = $all_statuses[ 'wc-' . $status ];
+			$status_title         = $all_statuses[ 'wc-' . $status ] ?? '';
 			if ( 'all_refunded' === $status ) {
 				$status_title = __( 'Sales canceled', 'woocommerce-for-paygent-payment-main' );
 				$next_status  = 'refunded';

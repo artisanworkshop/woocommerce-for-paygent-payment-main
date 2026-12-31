@@ -8,8 +8,8 @@ const { wpCli } = require('./helpers/wp-cli');
  * Tests are split into two layers:
  *
  * Layer 1 — Security / registration (always runs, no credentials needed)
- *   Verifies the endpoint is registered, rejects wrong methods, and blocks
- *   requests from non-Paygent IPs.
+ *   Verifies the endpoint is registered, rejects wrong methods, and does not
+ *   move an order because of a notice from another address.
  *
  * Layer 2 — Webhook simulation (requires E2E_WEBHOOK_FROM_ALLOWED_IP=true)
  *   Simulates Paygent payment notifications and verifies order status updates.
@@ -140,27 +140,35 @@ test.describe('Webhook: /wp-json/paygent/v1/check', () => {
 		expect([404, 405]).toContain(response.status());
 	});
 
-	test('POST from non-Paygent IP is rejected with 401', async ({ request, baseURL }) => {
+	test('POST from another address is answered and does not move the order', async ({ request, baseURL }) => {
 		// When SIMULATION_ENABLED the test IP mu-plugin is installed, which adds the
-		// runner's REMOTE_ADDR to the allowlist — so the rejection test cannot run.
-		test.skip(SIMULATION_ENABLED, 'Skipped: mu-plugin is installed (IP allowlist bypassed). Remove paygent-test-ip.php from mu-plugins to test rejection.');
+		// runner's REMOTE_ADDR to the addresses of Paygent, so this cannot be tested.
+		test.skip(SIMULATION_ENABLED, 'Skipped: mu-plugin is installed (every address counts as Paygent). Remove paygent-test-ip.php from mu-plugins to run this test.');
 
-		const response = await request.post(`${baseURL}${WEBHOOK_PATH}`, {
-			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-			data: 'payment_type=03&payment_status=20&trading_id=wc_9999999',
-		});
-		// permission_callback returns false → WP REST API returns 401.
-		expect(response.status()).toBe(401);
+		const orderId = createTestOrder(`wc_unverified_${Date.now()}`);
+		try {
+			const before = getOrderStatus(orderId);
+			const response = await request.post(`${baseURL}${WEBHOOK_PATH}`, {
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+				data: `payment_type=03&payment_status=40&payment_amount=1000&payment_id=9999999&trading_id=wc_${orderId}`,
+			});
+			expect(response.status()).toBe(200);
+			expect(await response.text()).toBe('result=0');
+			expect(getOrderStatus(orderId)).toBe(before);
+		} finally {
+			deleteOrder(orderId);
+		}
 	});
 
-	test('POST with JSON body from non-Paygent IP is rejected', async ({ request, baseURL }) => {
-		test.skip(SIMULATION_ENABLED, 'Skipped: mu-plugin is installed (IP allowlist bypassed). Remove paygent-test-ip.php from mu-plugins to test rejection.');
+	test('POST with JSON body from another address is answered', async ({ request, baseURL }) => {
+		test.skip(SIMULATION_ENABLED, 'Skipped: mu-plugin is installed (every address counts as Paygent). Remove paygent-test-ip.php from mu-plugins to run this test.');
 
 		const response = await request.post(`${baseURL}${WEBHOOK_PATH}`, {
 			headers: { 'Content-Type': 'application/json' },
 			data: '{}',
 		});
-		expect([400, 401, 403]).toContain(response.status());
+		expect(response.status()).toBe(200);
+		expect(await response.text()).toBe('result=0');
 	});
 
 	test('Endpoint is registered — non-404 response confirms route exists', async ({ request, baseURL }) => {
