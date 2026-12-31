@@ -2,7 +2,7 @@
 
 ## プロジェクト概要
 
-Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.2）。
+Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.3）。
 日本国内の主要決済手段（クレジットカード、コンビニ、キャリア決済、QRコード等）をサポート。
 
 ## 技術スタック・要件

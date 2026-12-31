@@ -4,7 +4,7 @@ Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=info@art
 Tags: woocommerce, payment Gateway, japan
 Requires at least: 5.0
 Tested up to: 7.2
-Stable tag: 3.0.2
+Stable tag: 3.0.3
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 
@@ -47,6 +47,12 @@ A: On Apache, the plugin writes an .htaccess file into wp-content/uploads/wc-pay
 5. Convenience Store Payment setting
 
 == Changelog ==
+
+= 3.0.3 - 2027-01-04 =
+* Fixed - Stores behind a CDN, a firewall or a load balancer receive payment notices again. Since 3.0.0 such notices were refused, so orders could stay on hold after the customer had paid. Please check the orders placed since the update to 3.0.0 in Paygent Online.
+* Security - A payment notice that does not come directly from Paygent changes an order only after Paygent has confirmed the payment. We recommend that all stores update.
+* Removed - The filter paygent_allow_x_forwarded_for_ip_check, which is no longer needed.
+* Removed - Details of refused notices are no longer mailed to the developer. They are only written to the WooCommerce log of the store. (#68)
 
 = 3.0.2 - 2026-12-30 =
 * Security - Confirm the payment with Paygent before an order moves on when the customer returns to the store (Carrier Payment, PayPay, Rakuten Pay, Paidy and Bank Net), and remove unused 3D Secure code from Credit Card and Multi-Currency Credit Card. We recommend that all stores update.
@@ -122,3 +128,6 @@ A: On Apache, the plugin writes an .htaccess file into wp-content/uploads/wc-pay
 
 Please do Back Up DB and plugin File, etc.
 If you do a major update, be sure to test it on the staging site before applying it to your production environment. Please note that no warranty or support is provided free of charge.
+
+= 3.0.3 =
+Restores payment notices for stores behind a CDN, firewall or load balancer, and includes a security fix. Please update, and check in Paygent Online whether orders placed since 3.0.0 were paid but are still on hold.
