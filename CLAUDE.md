@@ -63,6 +63,7 @@ woocommerce-for-paygent-payment-main/
 │   └── includes/
 │       ├── class-wc-gateway-paygent-request.php ← コアAPIクライアント
 │       ├── class-wc-paygent-payment-verifier.php ← 顧客が戻ったときの支払いの照会
+│       ├── class-wc-paygent-notice-verifier.php ← Paygent の IP 以外から届いた通知の照会
 │       └── block/                              ← Block Checkout統合クラス（全9決済対応）
 │
 ├── src/blocks/                                ← Block Checkout用JSソース（webpack → build/）
@@ -141,6 +142,20 @@ SHA-256による改ざん検知。`merchant_id + connect_id + connect_password +
 
 `POST /wp-json/paygent/v1/check` — コンビニ・仮想口座の入金通知を受信。
 `WC_Paygent_Endpoint::paygent_check_webhook()` でステータス更新。
+
+- 接続元（`REMOTE_ADDR`）が Paygent の IP なら、通知の値をそのまま使う。それ以外（CDN などの後ろの店を含む）は断らず、
+  `WC_Paygent_Notice_Verifier` が 094 で照会し、**照会の応答だけ**で注文を動かす。リクエストヘッダー（`X-Forwarded-For` など）は信用しない
+- 返事をした通知は再送されないので、**未払いの注文への通知を捨てる経路を作らない**。注文が進む・適用済み・後の確認の予約
+  （`wc_paygent_check_notice`。1・5・20 分後）・注文メモのどれかで終える。例外は「決済が無い」（13001）と、
+  同じ決済のメモが 1 日 3 件を超えたとき（理由は WooCommerce ログに残す）だけ。
+  全決済 × 失敗の種類を `test_notice_of_a_real_payment_is_never_lost` で固定している
+- 返事の前に送る電文は照会 1 本まで（1 本で最長 35 秒かかる）。継続契約と、支払いですぐ「完了」になりうる注文
+  （完了時に売上を送る）は、後の確認に回す
+- 注文番号は推測できるので、注文が知らない決済 ID の照会は、店全体で 1 秒に 1 件の順番待ちにする（30 件までは先に送れる）。
+  混んでいる間、支払い済みの注文への知らない決済 ID の通知だけは、ログに残して照会しない
+- この経路は誰でも呼べて、顧客は本物の通知を何度でも送り直せる。同じ結果は 1 回だけ反映する（`_paygent_applied_notices`）。
+  継続課金の月ごとの決済は注文メモだけ残す（更新注文は 125 で自分で確かめる）
+- 返事はいつも `result=0`。5 回続けて失敗すると、同じ加盟店の全サイトの通知が 15 分止まる
 
 **既知の制限（ATM）**: `paygent_check_webhook()` の `payment_type` switch で ATM（`case 01`）は
 ハンドラ未実装（`break`のみ）。入金通知を受けても注文メモが追加されるだけで、WooCommerce注文

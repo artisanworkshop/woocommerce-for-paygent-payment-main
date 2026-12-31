@@ -76,9 +76,10 @@ public function merchant_data( $test_mode ): array {
 
 ```php
 // POST /wp-json/paygent/v1/check
-// WC_Paygent_Endpoint::paygent_permission_callback()
-// Paygentからの通知を受信し、payment_idでオーダーを特定して処理
+// WC_Paygent_Endpoint::paygent_check_webhook()
+// Paygentからの通知を受信し、trading_idでオーダーを特定して処理
 
-// 重要：permission_callbackはIPホワイトリスト等で保護を検討すること
-// Paygentの送信元IPを確認し、外部アクセスをブロックする
+// 接続元（REMOTE_ADDR）がPaygentのIPなら、通知の値をそのまま使う（is_sent_by_paygent()）
+// それ以外は断らず、094で照会して応答の内容だけで処理する（WC_Paygent_Notice_Verifier）
+// CDNなどの後ろの店では、正規の通知も中継サーバーのIPから届くため
 ```

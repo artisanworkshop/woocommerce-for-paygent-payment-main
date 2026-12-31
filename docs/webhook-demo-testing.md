@@ -180,7 +180,9 @@ IP ホワイトリスト操作が不要です。
 | 本番 | `27.110.52.4` |
 | サンドボックス | `202.232.189.65` |
 
-追加 IP は `paygent_permitted_ips` WordPress フィルターで設定できます。
+ここに無い IP から届いた通知は、Paygent に照会して確かめてから注文に反映します（`WC_Paygent_Notice_Verifier`）。
+照会を通さずに通知の値をそのまま使う IP は、`paygent_permitted_ips` WordPress フィルターで追加できます。
+CDN などの中継サーバーの IP は追加しないでください。誰からの通知でも、そのまま使ってしまいます。
 
 ```php
 add_filter('paygent_permitted_ips', function(array $ips): array {
