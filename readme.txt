@@ -135,4 +135,4 @@ Please do Back Up DB and plugin File, etc.
 If you do a major update, be sure to test it on the staging site before applying it to your production environment. Please note that no warranty or support is provided free of charge.
 
 = 3.0.3 =
-Restores payment notices for stores behind a CDN, firewall or load balancer, and includes a security fix. Please update, and check in Paygent Online whether orders placed since 3.0.0 were paid but are still on hold.
+Restores payment notices behind a CDN, firewall or load balancer, stops partial refunds of carrier payments (the amount could be wrong), and includes a security fix. Please check in Paygent Online: orders still on hold since 3.0.0, and carrier payments you partially refunded.
