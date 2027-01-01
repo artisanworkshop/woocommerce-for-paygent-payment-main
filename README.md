@@ -74,6 +74,7 @@ Please back up your database and plugin files before updating. If you do a major
 - Security - A payment notice that does not come directly from Paygent changes an order only after Paygent has confirmed the payment. We recommend that all stores update.
 - Removed - The filter paygent_allow_x_forwarded_for_ip_check, which is no longer needed.
 - Removed - Details of refused notices are no longer mailed to the developer. They are only written to the WooCommerce log of the store. (#68)
+- Note - When you update from 2.4.8 or earlier, please check the setting "Accept No 3D Secure Card". Before 3.0.0 it worked the opposite way. (#54)
 
 ### 3.0.2 - 2026-12-30
 
