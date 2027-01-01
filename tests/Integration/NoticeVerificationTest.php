@@ -265,6 +265,12 @@ class NoticeVerificationTest extends TestCase {
 	 * As if this many inquiries about unknown payments were waiting for their turn.
 	 */
 	private function store_limit_reached( int $count ): void {
+		// The line gets shorter with every second, so the exact numbers only hold
+		// when the second does not change before the notice arrives.
+		$elapsed = fmod( microtime( true ), 1 );
+		if ( $elapsed > 0.5 ) {
+			usleep( (int) ( ( 1.01 - $elapsed ) * 1000000 ) );
+		}
 		set_transient( 'paygent_notice_line', time() + $count, $count + 60 );
 	}
 
