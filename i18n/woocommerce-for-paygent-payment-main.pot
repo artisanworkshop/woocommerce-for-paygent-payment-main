@@ -1969,6 +1969,10 @@ msgstr ""
 msgid "SoftBank Matomete Payment allows only full refunds after capture (40). Partial refunds are only possible while the payment is authorized (20/21)."
 msgstr ""
 
+#: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:968
+msgid "A carrier payment cannot be partially refunded from here. Nothing was sent to Paygent. Please refund it on the Paygent admin site, then record the refund with the manual refund button."
+msgstr ""
+
 #: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1115
 #: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1138
 msgid "Payment Information"

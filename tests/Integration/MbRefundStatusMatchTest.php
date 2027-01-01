@@ -84,16 +84,6 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertSame( '094', $this->fake_request->sent[0]['kind'] );
 	}
 
-	public function test_docomo_partial_refund_at_status_40_is_rejected_with_guidance(): void {
-		$this->fake_request->responses['094'] = $this->inquiry_response( '40' );
-
-		$result = $this->gateway->process_refund( $this->order->get_id(), '10' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertStringContainsString( 'Capture Completed (44)', $result->get_error_message() );
-		$this->assertCount( 1, $this->fake_request->sent );
-	}
-
 	public function test_docomo_full_refund_at_status_44_sends_cancel_telegram(): void {
 		$this->fake_request->responses['094'] = $this->inquiry_response( '44' );
 		$this->fake_request->responses['102'] = array(
@@ -122,7 +112,7 @@ class MbRefundStatusMatchTest extends TestCase {
 
 	// -------------------------------------------------------------------------
 	// au / SoftBank: captured (40) payments allow full cancellation (102) only;
-	// correction (103) is limited to the authorized statuses by the spec.
+	// partial refunds are refused for every carrier (see below).
 	// -------------------------------------------------------------------------
 
 	public function test_au_full_refund_at_status_40_sends_cancel_telegram(): void {
@@ -138,16 +128,6 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
 	}
 
-	public function test_au_partial_refund_at_status_40_is_rejected_with_guidance(): void {
-		$this->fake_request->responses['094'] = $this->inquiry_response( '40', '4' );
-
-		$result = $this->gateway->process_refund( $this->order->get_id(), '10' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertStringContainsString( 'only full refunds after capture', $result->get_error_message() );
-		$this->assertCount( 1, $this->fake_request->sent, 'No correction telegram may be sent at status 40 for au.' );
-	}
-
 	public function test_sb_full_refund_at_status_40_sends_cancel_telegram(): void {
 		$this->fake_request->responses['094'] = $this->inquiry_response( '40', '6' );
 		$this->fake_request->responses['102'] = array(
@@ -161,18 +141,31 @@ class MbRefundStatusMatchTest extends TestCase {
 		$this->assertSame( array( '094', '102' ), array_column( $this->fake_request->sent, 'kind' ) );
 	}
 
-	public function test_sb_partial_refund_at_status_40_is_rejected_with_guidance(): void {
-		$this->fake_request->responses['094'] = $this->inquiry_response( '40', '6' );
+	// -------------------------------------------------------------------------
+	// Partial refunds: the correction telegram (103) takes the amount that
+	// remains charged. 3.0.0 to 3.0.2 sent the amount to refund instead, so a
+	// refund of 10 out of 1,000 yen left the customer charged 10 yen. (#71)
+	// -------------------------------------------------------------------------
 
-		$result = $this->gateway->process_refund( $this->order->get_id(), '10' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertStringContainsString( 'only full refunds after capture', $result->get_error_message() );
-		$this->assertCount( 1, $this->fake_request->sent, 'No correction telegram may be sent at status 40 for SoftBank.' );
+	public static function payments_that_accept_a_correction(): array {
+		return array(
+			'd-Payment, authorized'         => array( '20', '5' ),
+			'd-Payment, authorization done' => array( '21', '5' ),
+			'd-Payment, capture completed'  => array( '44', '5' ),
+			'au, authorized'                => array( '20', '4' ),
+			'SoftBank, authorized'          => array( '20', '6' ),
+			'SoftBank, authorization done'  => array( '21', '6' ),
+		);
 	}
 
-	public function test_sb_partial_refund_at_status_21_sends_auth_change_telegram(): void {
-		$this->fake_request->responses['094'] = $this->inquiry_response( '21', '6' );
+	/**
+	 * @dataProvider payments_that_accept_a_correction
+	 *
+	 * @param string $payment_status Status at Paygent.
+	 * @param string $career_type    Carrier code.
+	 */
+	public function test_partial_refund_sends_nothing( string $payment_status, string $career_type ): void {
+		$this->fake_request->responses['094'] = $this->inquiry_response( $payment_status, $career_type );
 		$this->fake_request->responses['103'] = array(
 			'result'       => '0',
 			'result_array' => array(
@@ -183,29 +176,26 @@ class MbRefundStatusMatchTest extends TestCase {
 			),
 		);
 
-		$result = $this->gateway->process_refund( $this->order->get_id(), '10' );
-
-		$this->assertTrue( $result );
-		$this->assertSame( array( '094', '103' ), array_column( $this->fake_request->sent, 'kind' ) );
+		foreach ( array( '10', $this->order->get_total() - 1, '0' ) as $amount ) {
+			$this->fake_request->sent = array();
+			$this->assert_refund_is_refused_without_telegram( (string) $amount );
+		}
+		$this->assertSame( '48325776', wc_get_order( $this->order->get_id() )->get_transaction_id() );
 	}
 
-	public function test_docomo_partial_refund_at_status_21_sends_auth_change_telegram(): void {
-		$this->fake_request->responses['094'] = $this->inquiry_response( '21' );
-		$this->fake_request->responses['103'] = array(
-			'result'       => '0',
-			'result_array' => array(
-				array(
-					'payment_id'      => '48325999',
-					'base_payment_id' => '48325776',
-				),
-			),
+	public function test_rest_of_a_partly_refunded_order_counts_as_partial(): void {
+		$refund = wc_create_refund(
+			array(
+				'order_id'       => $this->order->get_id(),
+				'amount'         => '10',
+				'refund_payment' => false,
+			)
 		);
+		$this->assertInstanceOf( \WC_Order_Refund::class, $refund, 'Precondition: a manual refund is still possible.' );
 
-		$result = $this->gateway->process_refund( $this->order->get_id(), '10' );
-
-		$this->assertTrue( $result );
-		$this->assertSame( array( '094', '103' ), array_column( $this->fake_request->sent, 'kind' ) );
+		$this->assert_refund_is_refused_without_telegram( (string) ( $this->order->get_total() - 10 ) );
 	}
+
 
 	// -------------------------------------------------------------------------
 	// Renewal orders: Subscriptions copies _paygent_order_id from an earlier
@@ -398,5 +388,15 @@ class MbRefundStatusMatchTest extends TestCase {
 
 		$this->assertSame( '', $this->order->get_meta( '_paygent_order_id' ) );
 		$this->assertSame( '', $this->order->get_meta( '_paygent_applied_order_id' ) );
+	}
+
+	public function test_partial_refund_of_subscription_order_sends_nothing(): void {
+		require_once __DIR__ . '/subscriptions-stubs.php';
+		// The stand-in for Subscriptions only needs an existing order here.
+		$this->order->update_meta_data( '_test_subscription', $this->order->get_id() );
+		$this->order->save();
+		$this->assertTrue( wcs_order_contains_subscription( $this->order->get_id() ), 'Precondition: an order that started a subscription.' );
+
+		$this->assert_refund_is_refused_without_telegram( '10' );
 	}
 }

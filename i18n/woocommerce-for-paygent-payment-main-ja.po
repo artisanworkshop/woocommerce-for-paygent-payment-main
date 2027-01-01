@@ -2188,6 +2188,16 @@ msgstr ""
 "ソフトバンクまとめて支払いでは、売上確定後 (40) は全額返金のみ可能です。部分"
 "返金はオーソリ中 (20/21) のみ可能です。"
 
+#: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:968
+msgid ""
+"A carrier payment cannot be partially refunded from here. Nothing was sent "
+"to Paygent. Please refund it on the Paygent admin site, then record the "
+"refund with the manual refund button."
+msgstr ""
+"キャリア決済の一部返金は、ここからはできません。ペイジェントには何も送信して"
+"いません。ペイジェント管理サイトで返金してから、手動返金のボタンで返金を記録"
+"してください。"
+
 #: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1115
 #: includes/gateways/paygent/class-wc-gateway-paygent-mb.php:1138
 msgid "Payment Information"

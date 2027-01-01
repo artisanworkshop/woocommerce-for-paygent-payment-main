@@ -960,10 +960,18 @@ window.onload = send_form_submit;
 	 * @return  boolean True or false based on success, or a WP_Error object
 	 */
 	public function process_refund( $order_id, $amount = null, $reason = '' ) {
+		$order = wc_get_order( $order_id );
+		// The correction telegram (103) takes the amount that remains charged, not
+		// the amount to refund. Until a partial refund is confirmed with real
+		// payments of each carrier (#71), nothing is sent for it.
+		if ( $order && is_numeric( $amount ) && (float) $amount < (float) $order->get_total() ) {
+			$message = __( 'A carrier payment cannot be partially refunded from here. Nothing was sent to Paygent. Please refund it on the Paygent admin site, then record the refund with the manual refund button.', 'woocommerce-for-paygent-payment-main' );
+			$order->add_order_note( $message );
+			return new WP_Error( 'wc_' . $order_id . '_refund_failed', $message );
+		}
 		if ( function_exists( 'wcs_order_contains_subscription' ) && wcs_order_contains_subscription( $order_id ) ) {
 			return $this->subscription_order_refund( $order_id, $amount );
 		}
-		$order = wc_get_order( $order_id );
 		if ( $order && $this->is_renewal_with_unproven_payment( $order ) ) {
 			$message = __( 'This renewal order cannot be refunded from here, because the plugin cannot confirm which Paygent payment belongs to it. Nothing was sent to Paygent. Please cancel the payment for this renewal on the Paygent admin site, then record the refund with the manual refund button.', 'woocommerce-for-paygent-payment-main' );
 			$order->add_order_note( $message );

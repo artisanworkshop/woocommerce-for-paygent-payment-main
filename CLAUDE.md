@@ -276,6 +276,8 @@ Paidy だけは、この欄に Paidy 側の ID（`pay_…`）が入り、Paygent
 
 - `process_refund()` 内で `$telegram_array` を構築して `paygent_process_refund()` に渡す
 - キャリア決済の取消は `career_type` に関係なく telegram_kind `102` で統一
+- キャリア決済の補正（103）の `amount` は**返金後に残る金額**（カードの 028/029 は `reduction_flag=1` なら減らす金額）。3.0.0〜3.0.2 は返す金額を
+  送っていた（#71）。実際の応答で確かめるまで、MB の一部返金は `process_refund()` の先頭で何も送らずに止める
 - Paidy の返金（342）は `amount` を付けないと全額返金になる。一部返金の後は残額が新しい決済になり、取引 ID だけでは
   24002 になるので、応答の決済 ID（`_paygent_payment_id`）で次の返金を送る。オーソリの取消（340）は全額だけ
 - 後続電文（返金・売上・照会）の trading_id は必ず
