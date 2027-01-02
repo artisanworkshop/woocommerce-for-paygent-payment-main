@@ -68,6 +68,17 @@ Please back up your database and plugin files before updating. If you do a major
 
 ## Changelog
 
+### 3.0.3 - 2027-01-04
+
+- Fixed - Stores behind a CDN, a firewall or a load balancer receive payment notices again. Since 3.0.0 such notices were refused, so orders could stay on hold after the customer had paid. Please check the orders placed since the update to 3.0.0 in Paygent Online.
+- Fixed - A partial refund of a carrier payment could return the wrong amount, because the amount to refund was sent as the amount that stays charged. Such refunds are now stopped before anything is sent to Paygent. Please make them in Paygent Online, and check there the carrier payments that you partially refunded since the update to 3.0.0. (#71)
+- Security - A payment notice that does not come directly from Paygent changes an order only after Paygent has confirmed the payment. We recommend that all stores update.
+- Removed - The filter paygent_allow_x_forwarded_for_ip_check, which is no longer needed.
+- Removed - Details of refused notices are no longer mailed to the developer. They are only written to the WooCommerce log of the store. (#68)
+- Changed - PHP 7.4 or later is now listed as a requirement. The plugin has needed it since 3.0.0.
+- Note - Updating from 2.4.8 or earlier changes the following. Completing an order captures the payment of d-Payment, SoftBank and Rakuten Pay orders. A full refund of a Carrier Payment or Rakuten Pay order cancels the payment at Paygent. A new card of a customer is saved only when the customer ticks the box.
+- Note - When you update from 2.4.8 or earlier, please check the setting "Accept No 3D Secure Card". Before 3.0.0 it worked the opposite way. (#54)
+
 ### 3.0.2 - 2026-12-30
 
 - Security - Confirm the payment with Paygent before an order moves on when the customer returns to the store (Carrier Payment, PayPay, Rakuten Pay, Paidy and Bank Net), and remove unused 3D Secure code from Credit Card and Multi-Currency Credit Card. We recommend that all stores update.

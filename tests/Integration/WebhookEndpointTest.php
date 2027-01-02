@@ -5,8 +5,8 @@ namespace Paygent\Tests\Integration;
 /**
  * Integration tests for the Paygent REST API webhook endpoint.
  *
- * Verifies that the `POST /wp-json/paygent/v1/check` route is registered,
- * and that the endpoint enforces IP-based authentication.
+ * Verifies that the `POST /wp-json/paygent/v1/check` route is registered and
+ * answers.
  */
 class WebhookEndpointTest extends TestCase {
 
@@ -32,30 +32,25 @@ class WebhookEndpointTest extends TestCase {
 		$this->assertContains( 'POST', $methods );
 	}
 
-	public function test_webhook_request_without_ip_returns_403(): void {
-		// Override REMOTE_ADDR to a non-permitted IP.
+	/**
+	 * A notice from any other address is answered like every notice, because
+	 * stores behind a CDN get those of Paygent this way. It is not used before
+	 * Paygent confirms it (NoticeVerificationTest).
+	 */
+	public function test_notice_from_another_address_is_answered(): void {
 		$_SERVER['REMOTE_ADDR'] = '1.2.3.4';
 
-		$request  = new \WP_REST_Request( 'POST', '/paygent/v1/check' );
-		$request->set_body_params( array( 'payment_type' => '02', 'payment_status' => '40' ) );
+		foreach ( array( 'payment_type=02&payment_status=40', '' ) as $body ) {
+			$request = new \WP_REST_Request( 'POST', '/paygent/v1/check' );
+			$request->set_body( $body );
 
-		$response = rest_get_server()->dispatch( $request );
+			ob_start();
+			$response = rest_get_server()->dispatch( $request );
+			$output   = ob_get_clean();
 
-		// WP REST API may return 401 (unauthenticated) before the IP check runs (403).
-		// Both are acceptable error responses for an unauthorized non-permitted IP.
-		$this->assertContains( $response->get_status(), array( 401, 403 ) );
-
-		unset( $_SERVER['REMOTE_ADDR'] );
-	}
-
-	public function test_webhook_request_without_body_returns_400_or_403(): void {
-		$_SERVER['REMOTE_ADDR'] = '1.2.3.4';
-
-		$request  = new \WP_REST_Request( 'POST', '/paygent/v1/check' );
-		$response = rest_get_server()->dispatch( $request );
-
-		// Either 400 (bad request), 401 (unauthenticated), or 403 (unauthorized IP) is acceptable.
-		$this->assertContains( $response->get_status(), array( 400, 401, 403 ) );
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( 'result=0', $output );
+		}
 
 		unset( $_SERVER['REMOTE_ADDR'] );
 	}

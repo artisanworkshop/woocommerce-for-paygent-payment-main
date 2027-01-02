@@ -2,7 +2,7 @@
 
 ## プロジェクト概要
 
-Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.2）。
+Paygent決済をWooCommerceに統合するWordPressプラグイン（v3.0.3）。
 日本国内の主要決済手段（クレジットカード、コンビニ、キャリア決済、QRコード等）をサポート。
 
 ## 技術スタック・要件
@@ -63,6 +63,7 @@ woocommerce-for-paygent-payment-main/
 │   └── includes/
 │       ├── class-wc-gateway-paygent-request.php ← コアAPIクライアント
 │       ├── class-wc-paygent-payment-verifier.php ← 顧客が戻ったときの支払いの照会
+│       ├── class-wc-paygent-notice-verifier.php ← Paygent の IP 以外から届いた通知の照会
 │       └── block/                              ← Block Checkout統合クラス（全9決済対応）
 │
 ├── src/blocks/                                ← Block Checkout用JSソース（webpack → build/）
@@ -141,6 +142,20 @@ SHA-256による改ざん検知。`merchant_id + connect_id + connect_password +
 
 `POST /wp-json/paygent/v1/check` — コンビニ・仮想口座の入金通知を受信。
 `WC_Paygent_Endpoint::paygent_check_webhook()` でステータス更新。
+
+- 接続元（`REMOTE_ADDR`）が Paygent の IP なら、通知の値をそのまま使う。それ以外（CDN などの後ろの店を含む）は断らず、
+  `WC_Paygent_Notice_Verifier` が 094 で照会し、**照会の応答だけ**で注文を動かす。リクエストヘッダー（`X-Forwarded-For` など）は信用しない
+- 返事をした通知は再送されないので、**未払いの注文への通知を捨てる経路を作らない**。注文が進む・適用済み・後の確認の予約
+  （`wc_paygent_check_notice`。1・5・20 分後）・注文メモのどれかで終える。例外は「決済が無い」（13001）と、
+  同じ決済のメモが 1 日 3 件を超えたとき（理由は WooCommerce ログに残す）だけ。
+  全決済 × 失敗の種類を `test_notice_of_a_real_payment_is_never_lost` で固定している
+- 返事の前に送る電文は照会 1 本まで（1 本で最長 35 秒かかる）。継続契約と、支払いですぐ「完了」になりうる注文
+  （完了時に売上を送る）は、後の確認に回す
+- 注文番号は推測できるので、注文が知らない決済 ID の照会は、店全体で 1 秒に 1 件の順番待ちにする（30 件までは先に送れる）。
+  混んでいる間、支払い済みの注文への知らない決済 ID の通知だけは、ログに残して照会しない
+- この経路は誰でも呼べて、顧客は本物の通知を何度でも送り直せる。同じ結果は 1 回だけ反映する（`_paygent_applied_notices`）。
+  継続課金の月ごとの決済は注文メモだけ残す（更新注文は 125 で自分で確かめる）
+- 返事はいつも `result=0`。5 回続けて失敗すると、同じ加盟店の全サイトの通知が 15 分止まる
 
 **既知の制限（ATM）**: `paygent_check_webhook()` の `payment_type` switch で ATM（`case 01`）は
 ハンドラ未実装（`break`のみ）。入金通知を受けても注文メモが追加されるだけで、WooCommerce注文
@@ -261,6 +276,8 @@ Paidy だけは、この欄に Paidy 側の ID（`pay_…`）が入り、Paygent
 
 - `process_refund()` 内で `$telegram_array` を構築して `paygent_process_refund()` に渡す
 - キャリア決済の取消は `career_type` に関係なく telegram_kind `102` で統一
+- キャリア決済の補正（103）の `amount` は**返金後に残る金額**（カードの 028/029 は `reduction_flag=1` なら減らす金額）。3.0.0〜3.0.2 は返す金額を
+  送っていた（#71）。実際の応答で確かめるまで、MB の一部返金は `process_refund()` の先頭で何も送らずに止める
 - Paidy の返金（342）は `amount` を付けないと全額返金になる。一部返金の後は残額が新しい決済になり、取引 ID だけでは
   24002 になるので、応答の決済 ID（`_paygent_payment_id`）で次の返金を送る。オーソリの取消（340）は全額だけ
 - 後続電文（返金・売上・照会）の trading_id は必ず

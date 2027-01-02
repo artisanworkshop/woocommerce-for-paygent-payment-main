@@ -72,7 +72,7 @@ tests/
 │   ├── TestCase.php                共通 setUp (Brain\Monkey 初期化)
 │   ├── HashCalculationTest.php     SHA-256 ハッシュ計算ロジック
 │   ├── StatusTransitionTest.php    Webhook ステータス遷移ガード
-│   ├── WebhookIpCheckTest.php      IP 許可リストフィルター
+│   ├── WebhookIpCheckTest.php      接続元が Paygent の IP かどうかの判定
 │   ├── WebhookStatusMappingTest.php payment_status → WC ステータスマッピング
 │   ├── CcWebhookTest.php           CC Webhook ハンドラ
 │   ├── DigitalPaymentWebhookTest.php PayPay/Paidy/楽天ペイ Webhook
@@ -84,7 +84,8 @@ tests/
 ├── Integration/                    統合テスト（wp-env + WordPress/WooCommerce 必須）
 │   ├── bootstrap.php               WordPress + WooCommerce 読み込み
 │   ├── TestCase.php                共通 setUp
-│   ├── WebhookEndpointTest.php     REST ルート登録・IP 拒否の確認
+│   ├── WebhookEndpointTest.php     REST ルート登録・Paygent の IP から届いた通知
+│   ├── NoticeVerificationTest.php  それ以外から届いた通知の照会（094 の応答は偽物）
 │   ├── HposOrderMetaTest.php       HPOS 注文メタ CRUD
 │   ├── SubscriptionHookTest.php    サブスクリプションフック
 │   ├── RefundLogicTest.php         返金ロジック・make_error_message・null ガード
@@ -101,7 +102,7 @@ tests/
     │   └── wp-cli.js               WP-CLI ラッパーと共通ユーティリティ
     ├── fixtures/
     │   ├── index.js                Playwright フィクスチャ定義
-    │   └── paygent-test-ip.php     Webhook IP 許可テスト用 mu-plugin
+    │   └── paygent-test-ip.php     テストの接続元を Paygent の IP として扱う mu-plugin
     ├── .auth/                      認証セッション保存先（gitignore）
     │   ├── admin.json              管理者セッション
     │   └── member.json             会員セッション
@@ -258,10 +259,9 @@ Layer 2 — 実際の通知シミュレーション（E2E_WEBHOOK_FROM_ALLOWED_I
   → mu-plugin が必要、注文作成・ステータス確認が必要
 ```
 
-Layer 1 と Layer 2 を同時に実行できない理由: mu-plugin が **全 IP を許可**するため、
-「IP 拒否」を確認する Layer 1 の一部テストが成立しなくなる。
-そのため `E2E_WEBHOOK_FROM_ALLOWED_IP=true` のとき Layer 1 の IP 拒否テストを
-`test.skip` でスキップするよう実装している。
+Layer 1 と Layer 2 を同時に実行できない理由: mu-plugin が**すべての接続元を Paygent の IP として扱う**ため、
+「Paygent 以外から届いた通知は、照会で確かめるまで注文を動かさない」を確認する Layer 1 の一部テストが成立しなくなる。
+そのため `E2E_WEBHOOK_FROM_ALLOWED_IP=true` のとき、そのテストを `test.skip` でスキップするよう実装している。
 
 ### Webhook シミュレーションの仕組み
 
@@ -271,14 +271,17 @@ Playwright (ホスト)
    ▼
 localhost:8888 → Docker ポートマッピング
    ▼
-WordPress コンテナ（permission_callback）
-   │  apply_filters('paygent_permitted_ips', [...])
+WordPress コンテナ: paygent_check_webhook()
+   │  is_sent_by_paygent(): apply_filters('paygent_permitted_ips', [...])
    ▼
-mu-plugin: REMOTE_ADDR を許可リストに動的追加
-   │  → IP チェック通過
+mu-plugin: REMOTE_ADDR を Paygent の IP の一覧に動的追加
+   │  → Paygent から直接届いた通知として扱う
    ▼
-paygent_check_webhook() → 注文ステータス更新
+apply_notice() → 通知の値で注文ステータス更新
 ```
+
+エンドポイントはどの接続元も断らず、いつも `result=0` を返す。mu-plugin が無いときは
+`WC_Paygent_Notice_Verifier` が Paygent に照会（094）し、その応答だけで注文を動かす。
 
 ### WP-CLI による注文管理（HPOS 対応）
 
@@ -329,7 +332,7 @@ add_filter('paygent_permitted_ips', static function(array $ips): array {
 });
 ```
 
-> **警告**: このファイルは任意の IP からの Webhook を許可する。本番・ステージング環境に残さないこと。
+> **警告**: このファイルがあると、誰からの通知でも照会なしでそのまま使う。本番・ステージング環境に残さないこと。
 
 ---
 
@@ -337,7 +340,7 @@ add_filter('paygent_permitted_ips', static function(array $ips): array {
 
 ### 役割
 `paygent_permitted_ips` フィルターにリクエスト元 IP を動的追加し、
-テスト環境で Webhook エンドポイントの IP チェックを通過できるようにする。
+テスト環境から送った通知を、Paygent から直接届いた通知として（照会なしで）扱わせる。
 
 ### インストール方法
 ```bash
